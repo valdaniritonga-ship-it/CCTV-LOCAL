@@ -74,11 +74,12 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;fle
 #kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}#kpi div{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:12px}
 #kpi strong{display:block;font:700 26px Consolas,monospace;margin-top:6px;color:var(--hi)}#kpi .warn strong{color:#fbbf24}
 #homegrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}#preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
-#preview figure canvas{width:100%;aspect-ratio:16/9;display:block;background:#000}#preview figcaption{font-size:12px}
+#preview video{width:100%;aspect-ratio:16/9;display:block;background:#000}#preview figcaption{font-size:12px}
 #log{max-height:420px;overflow:auto}#log button{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px;border-radius:8px;border-color:#2dd4bf40}
 #list>.row{border-bottom:1px solid var(--line);padding:8px 0;margin:0;align-items:flex-start}.badge{margin-left:auto;font-size:11px;border-radius:20px;padding:2px 10px;border:1px solid #2dd4bf66;color:var(--hi)}.badge.off{border-color:#fbbf2466;color:#fbbf24}
 @media(max-width:1000px){#homegrid{grid-template-columns:1fr}}
 @media(max-width:700px){nav{flex-direction:row}#foot{display:none}}
+figure.off video{visibility:hidden}figure.off::after{content:"KAMERA OFFLINE";position:absolute;left:0;right:0;top:40%;text-align:center;color:#fbbf24;font-weight:700;letter-spacing:.15em;pointer-events:none}#preview figure{position:relative}
 </style>
 <nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>RustCCTVWatch</b><button data-v="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z"/></svg>Ringkasan</button><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 12-8 12 0M16 4a4 4 0 010 7M18 15c3 1 4 3 4 6"/></svg>Pengguna</button><button data-v="disk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.1M8 16h.1"/></svg>Penyimpanan</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button><div id="foot"><span id="ftext">Memuat…</span><div class="meter"><i id="fbar"></i></div></div><button id="out" title="Keluar">⏻ Keluar</button></nav>
 <main><header><div><h2 id="title">Ringkasan Sistem</h2><small>RustCCTVWatch · NVR lokal</small></div><span id="who"></span></header><p id="msg" role="status"></p>
@@ -114,7 +115,7 @@ async function api(path,method='GET',body){
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 const label=c=>c.name+(c.night==null?' (menunggu video)':c.night?' (IR / malam)':' (siang)');
 const titles={home:'Ringkasan Sistem',live:'Video Langsung',rec:'Rekaman dan Timeline',foto:'Foto dan Kejadian',kam:'Manajemen Kamera',denah:'Denah',users:'Pengguna',disk:'Penyimpanan',set:'Pengaturan'};
-function show(v){$('title').textContent=titles[v];if(v==='home'||v==='disk'||v==='kam')setTimeout(dash,100);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==v);
+function show(v){$('title').textContent=titles[v];setTimeout(preview,0);if(v==='home'||v==='disk'||v==='kam')setTimeout(dash,100);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==v);
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));say('');
   if(v==='rec')files(); if(v==='foto')photos()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
@@ -305,16 +306,27 @@ st.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>4
 st.addEventListener('click',e=>{if(dragged)e.stopPropagation()},true);
 st.onwheel=e=>{e.preventDefault();const z=$('zoom');z.selectedIndex=Math.max(0,Math.min(z.options.length-1,z.selectedIndex+(e.deltaY<0?1:-1)));zoom()};
 // Ringkasan, penyimpanan, status kamera
-const online=id=>!!document.querySelector(`#grid figure[data-cam="${id}"] .dot.on`);
+// online = playlist di server diperbarui dalam 30 detik terakhir
+async function alive(id){try{const r=await fetch(`/live/${id}/index.m3u8`,{method:'HEAD',cache:'no-store'});
+  return r.ok&&new Date(r.headers.get('date'))-new Date(r.headers.get('last-modified'))<30000}catch{return false}}
+let state={},mini=[],miniKey='';
+const online=id=>!!state[id];
+function preview(){const key=$('home').hidden?'':cams.map(c=>c.id).join();if(key===miniKey)return;miniKey=key;
+  mini.forEach(h=>h.destroy());mini=[];$('preview').replaceChildren();if(!key)return;
+  cams.slice(0,4).forEach(c=>{const g=el('figure','',$('preview'));g.dataset.cam=c.id;g.classList.toggle('off',!online(c.id));const v=el('video','',g);el('figcaption',c.name,g);v.muted=v.autoplay=v.playsInline=true;
+    const src=`/live/${c.id}/index.m3u8`;
+    if(window.Hls&&Hls.isSupported()){const h=new Hls();mini.push(h);h.loadSource(src);h.attachMedia(v);
+      h.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)setTimeout(()=>h.loadSource(src),3000)})}else v.src=src})}
 async function dash(){const shots=(await api('photos')).filter(n=>n.includes('_gerak_')),sys=await api('system'),day=today().replaceAll('-','');
+  await Promise.all(cams.map(async c=>state[c.id]=await alive(c.id)));
+  document.querySelectorAll('#grid figure,#preview figure').forEach(f=>f.classList.toggle('off',!online(f.dataset.cam)));
   const up=cams.filter(c=>online(c.id)).length,used=sys.total_gb-sys.free_gb,pct=sys.total_gb?Math.round(used/sys.total_gb*100):0;
   $('kpi').replaceChildren();[['Total kamera',cams.length],['Online dan merekam',up],['Offline',cams.length-up],['Gerakan hari ini',shots.filter(n=>n.startsWith(day)).length],['Disk terpakai',pct+'%']]
     .forEach(([t,v])=>{const d=el('div',t,$('kpi'));el('strong',v,d);if(t==='Offline'&&v)d.className='warn'});
   $('ftext').textContent=`${up}/${cams.length} online · disk ${pct}%`;$('fbar').style.width=$('dbar').style.width=pct+'%';
   $('dtext').textContent=`${used} GB terpakai dari ${sys.total_gb} GB (sisa ${sys.free_gb} GB)`;
   $('dnote').textContent=set.max_gb?`Batas rekaman: ${set.max_gb} GB. File terlama dihapus otomatis. Ubah di Pengaturan.`:'';
-  $('preview').replaceChildren();figs().slice(0,4).forEach((f,i)=>{const v=f.querySelector('video'),g=el('figure','',$('preview')),cv=el('canvas','',g);el('figcaption',cams[i]?.name||'',g);
-    if(v&&v.videoWidth){cv.width=480;cv.height=270;cv.getContext('2d').drawImage(v,0,0,480,270)}});
+  preview();
   $('log').replaceChildren();if(!shots.length)el('p','Belum ada kejadian.',$('log'));
   shots.slice(0,12).forEach(n=>{const c=cams.find(c=>n.includes(c.id));if(!c)return;el('button',`Gerakan · ${c.name} · ${clock(secs(n))}`,$('log')).onclick=()=>jump(n,c)});
   $('list').querySelectorAll('.row').forEach((r,i)=>{if(!cams[i])return;let b=r.querySelector('.badge');if(!b){b=el('span','',r);b.className='badge'}
