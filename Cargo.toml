@@ -18,6 +18,7 @@ chrono = "0.4"
 uuid = { version = "1", features = ["v4"] }
 urlencoding = "2"
 rustface = "0.1.7"
+bcrypt = "0.15"
 
 [profile.release]
 strip = true
