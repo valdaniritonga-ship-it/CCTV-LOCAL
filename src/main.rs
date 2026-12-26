@@ -14,8 +14,8 @@ struct Camera { id: String, name: String, user: String, pass: String, info: onvi
 
 /// mask: 9 bit untuk kotak 3x3 yang diabaikan.
 #[derive(Clone, Serialize, Deserialize)]
-struct Det { on: bool, sens: u8, mask: u16, #[serde(default)] follow: bool }
-impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0, follow: false } } }
+struct Det { on: bool, sens: u8, mask: u16, #[serde(default)] follow: bool, #[serde(default)] face: bool }
+impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0, follow: false, face: false } } }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -201,10 +201,94 @@ async fn update(State(app): S, Path(id): Path<String>, Json(e): Json<Edit>) -> A
     Ok(Json(json!({"ok": true})))
 }
 
+const FW: usize = 480;
+const FH: usize = 270;
+type FaceJob = (Vec<u8>, tokio::sync::oneshot::Sender<Option<(f32, f32)>>);
+
+/// Satu thread detektor untuk semua kamera, supaya beban CPU terbatas.
+fn face_worker() -> &'static std::sync::mpsc::Sender<FaceJob> {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<FaceJob>> = std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<FaceJob>();
+        std::thread::spawn(move || {
+            let mut det = match rustface::create_detector("/app/face.bin") {
+                Ok(d) => d,
+                Err(e) => return eprintln!("Model muka gagal dimuat: {e}"),
+            };
+            det.set_min_face_size(32);
+            det.set_score_thresh(2.0);
+            det.set_pyramid_scale_factor(0.8);
+            det.set_slide_window_step(4, 4);
+            for (gray, reply) in rx {
+                let faces = det.detect(&rustface::ImageData::new(&gray, FW as u32, FH as u32));
+                // muka terbesar, posisi -1..1 dari tengah gambar
+                let pos = faces.iter().max_by_key(|f| f.bbox().width()).map(|f| {
+                    let b = f.bbox();
+                    ((b.x() as f32 + b.width() as f32 / 2.0) / (FW as f32 / 2.0) - 1.0,
+                     (b.y() as f32 + b.height() as f32 / 2.0) / (FH as f32 / 2.0) - 1.0)
+                });
+                let _ = reply.send(pos);
+            }
+        });
+        tx
+    })
+}
+
+async fn follow_face(cam: Camera) {
+    let url = cam.info.rtsp.replace("/Channels/101", "/Channels/102");
+    loop {
+        let child = Command::new("ffmpeg")
+            .args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "10000000", "-fflags", "nobuffer", "-i", &url])
+            .args(["-an", "-vf", "fps=4,scale=480:270,format=gray", "-f", "rawvideo", "-"])
+            .stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true).spawn();
+        if let Ok(mut child) = child {
+            if let Some(mut out) = child.stdout.take() {
+                // pembaca terpisah: detektor selalu dapat frame terbaru
+                let (tx, mut rx) = tokio::sync::watch::channel(Vec::new());
+                tokio::spawn(async move {
+                    let mut frame = vec![0u8; FW * FH];
+                    while tokio::io::AsyncReadExt::read_exact(&mut out, &mut frame).await.is_ok() {
+                        if tx.send(frame.clone()).is_err() { break; }
+                    }
+                });
+                let mut moved = false;
+                let mut seen = std::time::Instant::now();
+                let mut wait = std::time::Instant::now();
+                while rx.changed().await.is_ok() {
+                    let frame = rx.borrow_and_update().clone();
+                    if std::time::Instant::now() < wait { continue; }
+                    let (reply, result) = tokio::sync::oneshot::channel();
+                    if face_worker().send((frame, reply)).is_err() { return; }
+                    let Ok(pos) = result.await else { return };
+                    let Some((dx, dy)) = pos else {
+                        if moved && seen.elapsed().as_secs() > 30 {
+                            if let Err(e) = onvif::home(&cam.info, &cam.user, &cam.pass, false).await { eprintln!("[{}] posisi awal: {e}", cam.name); }
+                            moved = false;
+                            wait = std::time::Instant::now() + Duration::from_secs(5);
+                        }
+                        continue;
+                    };
+                    seen = std::time::Instant::now();
+                    let x = if dx.abs() > 0.2 { 0.35 * dx.signum() } else { 0.0 };
+                    let y = if dy.abs() > 0.25 { -0.3 * dy.signum() } else { 0.0 };
+                    if x == 0.0 && y == 0.0 { continue; }
+                    if let Err(e) = onvif::ptz(&cam.info, &cam.user, &cam.pass, x, y, 0.0).await { eprintln!("[{}] PTZ: {e}", cam.name); }
+                    sleep(Duration::from_millis(400)).await;
+                    let _ = onvif::ptz(&cam.info, &cam.user, &cam.pass, 0.0, 0.0, 0.0).await;
+                    moved = true;
+                    wait = std::time::Instant::now() + Duration::from_millis(1500);
+                }
+            }
+        }
+        sleep(Duration::from_secs(5)).await;
+    }
+}
+
 /// Ikuti gerakan: baca substream, geser PTZ ke arah pusat gerakan.
 async fn follow(cam: Camera) {
     const W: usize = 64;
     const H: usize = 36;
+    if cam.det.face { return follow_face(cam).await; }
     let url = cam.info.rtsp.replace("/Channels/101", "/Channels/102");
     loop {
         let child = Command::new("ffmpeg")
@@ -264,12 +348,12 @@ async fn follow_manager(app: Arc<App>) {
         let want: Vec<Camera> = app.cams.lock().await.iter()
             .filter(|c| c.det.follow && c.info.ptz.is_some()).cloned().collect();
         jobs.retain(|id, job| {
-            let keep = want.iter().any(|c| &format!("{}:{}", c.id, c.det.sens) == id);
+            let keep = want.iter().any(|c| &format!("{}:{}:{}", c.id, c.det.sens, c.det.face) == id);
             if !keep { job.abort(); }
             keep
         });
         for c in want {
-            jobs.entry(format!("{}:{}", c.id, c.det.sens)).or_insert_with(|| tokio::spawn(follow(c)));
+            jobs.entry(format!("{}:{}:{}", c.id, c.det.sens, c.det.face)).or_insert_with(|| tokio::spawn(follow(c)));
         }
         sleep(Duration::from_secs(3)).await;
     }
