@@ -52,8 +52,7 @@ public class MainActivity extends Activity {
         });
         web.setDownloadListener((link, agent, disposition, mime, length) -> {
             android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(android.net.Uri.parse(link));
-            String auth = "admin:" + prefs.getString("pass", "");
-            r.addRequestHeader("Authorization", "Basic " + android.util.Base64.encodeToString(auth.getBytes(), android.util.Base64.NO_WRAP));
+            r.addRequestHeader("Cookie", CookieManager.getInstance().getCookie(link));
             String name = URLUtil.guessFileName(link, disposition, mime);
             r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             if (android.os.Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
