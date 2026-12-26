@@ -1,0 +1,367 @@
+mod onvif;
+
+use axum::{extract::{Path, Request, State}, http::{header, StatusCode}, middleware::{self, Next},
+    response::{IntoResponse, Response}, routing::{delete, get, post}, Json, Router};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{collections::HashMap, path::PathBuf, process::Stdio, sync::Arc, time::{Duration, SystemTime}};
+use tokio::{fs, process::Command, sync::Mutex, task::JoinHandle, time::sleep};
+use tower_http::services::ServeDir;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Camera { id: String, name: String, user: String, pass: String, info: onvif::Info, #[serde(default)] det: Det }
+
+/// mask: 9 bit untuk kotak 3x3 yang diabaikan.
+#[derive(Clone, Serialize, Deserialize)]
+struct Det { on: bool, sens: u8, mask: u16 }
+impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0 } } }
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct Settings { armed: bool, from: u32, to: u32, token: String, chat: String, max_gb: u64 }
+impl Default for Settings {
+    fn default() -> Self { Settings { armed: true, from: 0, to: 0, token: String::new(), chat: String::new(), max_gb: 50 } }
+}
+impl Settings {
+    fn active(&self) -> bool {
+        let h = chrono::Timelike::hour(&chrono::Local::now());
+        let in_time = if self.from == self.to { true }
+            else if self.from < self.to { h >= self.from && h < self.to }
+            else { h >= self.from || h < self.to };
+        self.armed && in_time
+    }
+}
+
+struct App {
+    data: PathBuf,
+    cams: Mutex<Vec<Camera>>,
+    settings: Mutex<Settings>,
+    jobs: Mutex<HashMap<String, JoinHandle<()>>>,
+    night: Mutex<HashMap<String, bool>>,
+}
+type S = State<Arc<App>>;
+type Api = Result<Json<Value>, (StatusCode, String)>;
+fn bad<E: ToString>(e: E) -> (StatusCode, String) { (StatusCode::BAD_REQUEST, e.to_string()) }
+
+/// Satu ffmpeg per kamera: rekam + HLS tanpa transcode. Restart jika putus.
+async fn record(data: PathBuf, cam: Camera) {
+    let rec = data.join("rec").join(&cam.id);
+    let live = data.join("live").join(&cam.id);
+    let _ = fs::create_dir_all(&rec).await;
+    let _ = fs::create_dir_all(&live).await;
+    loop {
+        let status = Command::new("ffmpeg")
+            .args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", &cam.info.rtsp])
+            .args(["-map", "0:v:0", "-c", "copy", "-f", "segment", "-segment_time", "600", "-reset_timestamps", "1",
+                "-strftime", "1", "-segment_format", "mp4", "-segment_format_options", "movflags=+frag_keyframe+empty_moov"])
+            .arg(rec.join("%Y%m%d-%H%M%S.mp4"))
+            .args(["-map", "0:v:0", "-c", "copy", "-f", "hls", "-hls_time", "2", "-hls_list_size", "5", "-hls_flags", "delete_segments"])
+            .arg(live.join("index.m3u8"))
+            .stdin(Stdio::null()).kill_on_drop(true).status().await;
+        eprintln!("[{}] ffmpeg berhenti: {status:?}, coba lagi 5 detik", cam.name);
+        sleep(Duration::from_secs(5)).await;
+    }
+}
+
+/// Deteksi mode IR: gambar inframerah hampir tanpa warna.
+async fn is_night(playlist: PathBuf) -> Option<bool> {
+    let out = Command::new("ffmpeg").args(["-loglevel", "error", "-i"]).arg(playlist)
+        .args(["-frames:v", "1", "-vf", "scale=32:18", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        .kill_on_drop(true).output();
+    let px = tokio::time::timeout(Duration::from_secs(15), out).await.ok()?.ok()?.stdout;
+    if px.is_empty() { return None; }
+    let sum: u32 = px.chunks_exact(3)
+        .map(|p| (p.iter().max().unwrap() - p.iter().min().unwrap()) as u32).sum();
+    Some(sum / (px.len() as u32 / 3) < 8)
+}
+
+/// Simpan satu foto dari video live. Nama: waktu_jenis_idkamera.jpg
+async fn snap(data: &std::path::Path, id: &str, kind: &str) -> Option<PathBuf> {
+    let name = format!("{}_{kind}_{id}.jpg", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+    let job = Command::new("ffmpeg").args(["-loglevel", "error", "-i"])
+        .arg(data.join("live").join(id).join("index.m3u8"))
+        .args(["-frames:v", "1"]).arg(data.join("photos").join(&name))
+        .kill_on_drop(true).status();
+    let ok = matches!(tokio::time::timeout(Duration::from_secs(15), job).await, Ok(Ok(s)) if s.success());
+    ok.then(|| data.join("photos").join(name))
+}
+
+async fn telegram(s: Settings, caption: String, path: PathBuf) {
+    let Ok(bytes) = fs::read(path).await else { return };
+    let part = reqwest::multipart::Part::bytes(bytes).file_name("gerak.jpg");
+    let form = reqwest::multipart::Form::new().text("chat_id", s.chat).text("caption", caption).part("photo", part);
+    let res = reqwest::Client::new().post(format!("https://api.telegram.org/bot{}/sendPhoto", s.token))
+        .timeout(Duration::from_secs(20)).multipart(form).send().await;
+    match res {
+        Ok(r) if !r.status().is_success() => eprintln!("Telegram menolak: {}", r.status()),
+        Err(e) => eprintln!("Telegram gagal: {}", e.without_url()),
+        _ => {}
+    }
+}
+
+/// Deteksi gerakan: bandingkan frame abu-abu kecil berjarak 1 detik.
+async fn motion(app: Arc<App>) {
+    let mut last: HashMap<String, std::time::Instant> = HashMap::new();
+    loop {
+        let cams = app.cams.lock().await.clone();
+        let set = app.settings.lock().await.clone();
+        for c in cams {
+            if !set.active() || !c.det.on { continue; }
+            if last.get(&c.id).is_some_and(|t| t.elapsed().as_secs() < 60) { continue; }
+            let job = Command::new("ffmpeg").args(["-loglevel", "error", "-i"])
+                .arg(app.data.join("live").join(&c.id).join("index.m3u8"))
+                .args(["-vf", "fps=1,scale=64:36,format=gray", "-frames:v", "4", "-f", "rawvideo", "-"])
+                .kill_on_drop(true).output();
+            let Ok(Ok(out)) = tokio::time::timeout(Duration::from_secs(15), job).await else { continue };
+            let frames: Vec<&[u8]> = out.stdout.chunks_exact(64 * 36).collect();
+            let moved = frames.windows(2).any(|w| {
+                let (mut seen, mut changed) = (0usize, 0usize);
+                for (i, (a, b)) in w[0].iter().zip(w[1]).enumerate() {
+                    let cell = (i / 64 * 3 / 36) * 3 + (i % 64) * 3 / 64;
+                    if c.det.mask & (1 << cell) != 0 { continue; }
+                    seen += 1;
+                    if a.abs_diff(*b) > 25 { changed += 1; }
+                }
+                changed > seen * (11 - c.det.sens.clamp(1, 10) as usize) / 250
+            });
+            if !moved { continue; }
+            if let Some(path) = snap(&app.data, &c.id, "gerak").await {
+                last.insert(c.id.clone(), std::time::Instant::now());
+                if !set.token.is_empty() {
+                    tokio::spawn(telegram(set.clone(), format!("Gerakan di {}", c.name), path));
+                }
+            }
+        }
+        sleep(Duration::from_secs(4)).await;
+    }
+}
+
+async fn snapshot(State(app): S, Path(id): Path<String>) -> Api {
+    cam(&app, &id).await?;
+    if snap(&app.data, &id, "manual").await.is_none() { return Err(bad("Video belum siap")); }
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn photos(State(app): S) -> Api {
+    let mut names = vec![];
+    if let Ok(mut dir) = fs::read_dir(app.data.join("photos")).await {
+        while let Ok(Some(f)) = dir.next_entry().await { names.push(f.file_name().to_string_lossy().into_owned()); }
+    }
+    names.sort_by(|a, b| b.cmp(a));
+    names.truncate(3000);
+    Ok(Json(json!(names)))
+}
+
+/// Hapus file tertua sampai total di bawah batas. File baru (15 menit) dilewati.
+async fn limit_storage(app: &App) {
+    let max = app.settings.lock().await.max_gb.saturating_mul(1 << 30);
+    if max == 0 { return; }
+    let mut dirs = vec![app.data.join("photos")];
+    for c in app.cams.lock().await.iter() { dirs.push(app.data.join("rec").join(&c.id)); }
+    let (mut files, mut total) = (vec![], 0u64);
+    for d in dirs {
+        let Ok(mut dir) = fs::read_dir(d).await else { continue };
+        while let Ok(Some(f)) = dir.next_entry().await {
+            let Ok(m) = f.metadata().await else { continue };
+            let Ok(t) = m.modified() else { continue };
+            total += m.len();
+            files.push((t, m.len(), f.path()));
+        }
+    }
+    files.sort();
+    for (t, len, path) in files {
+        if total <= max || t.elapsed().map_or(true, |a| a.as_secs() < 900) { break; }
+        if fs::remove_file(path).await.is_ok() { total -= len; }
+    }
+}
+
+async fn get_settings(State(app): S) -> Api {
+    let s = app.settings.lock().await;
+    Ok(Json(json!({"armed": s.armed, "from": s.from, "to": s.to, "chat": s.chat,
+        "max_gb": s.max_gb, "has_token": !s.token.is_empty()})))
+}
+
+async fn set_settings(State(app): S, Json(mut new): Json<Settings>) -> Api {
+    let mut s = app.settings.lock().await;
+    if new.token.is_empty() { new.token = s.token.clone(); }
+    *s = new;
+    fs::write(app.data.join("settings.json"), serde_json::to_vec_pretty(&*s).map_err(bad)?).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct Edit { name: String, det: Det }
+async fn update(State(app): S, Path(id): Path<String>, Json(e): Json<Edit>) -> Api {
+    let mut cams = app.cams.lock().await;
+    let c = cams.iter_mut().find(|c| c.id == id).ok_or_else(|| bad("Kamera tidak ada"))?;
+    c.name = e.name;
+    c.det = e.det;
+    save(&app, &cams).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn housekeeping(app: Arc<App>, days: u64) {
+    let mut tick = 0u64;
+    loop {
+        let cams = app.cams.lock().await.clone();
+        for c in &cams {
+            if let Some(n) = is_night(app.data.join("live").join(&c.id).join("index.m3u8")).await {
+                app.night.lock().await.insert(c.id.clone(), n);
+            }
+            if tick % 60 == 0 {
+                let Ok(mut dir) = fs::read_dir(app.data.join("rec").join(&c.id)).await else { continue };
+                while let Ok(Some(f)) = dir.next_entry().await {
+                    let old = f.metadata().await.and_then(|m| m.modified()).ok()
+                        .and_then(|t| SystemTime::now().duration_since(t).ok())
+                        .is_some_and(|a| a.as_secs() > days * 86400);
+                    if old { let _ = fs::remove_file(f.path()).await; }
+                }
+            }
+        }
+        if tick % 60 == 0 {
+            if let Ok(mut dir) = fs::read_dir(app.data.join("photos")).await {
+                while let Ok(Some(f)) = dir.next_entry().await {
+                    let old = f.metadata().await.and_then(|m| m.modified()).ok()
+                        .and_then(|t| SystemTime::now().duration_since(t).ok())
+                        .is_some_and(|a| a.as_secs() > days * 86400);
+                    if old { let _ = fs::remove_file(f.path()).await; }
+                }
+            }
+        }
+        limit_storage(&app).await;
+        tick += 1;
+        sleep(Duration::from_secs(30)).await;
+    }
+}
+
+async fn save(app: &App, cams: &[Camera]) -> std::io::Result<()> {
+    fs::write(app.data.join("cameras.json"), serde_json::to_vec_pretty(cams)?).await
+}
+async fn start(app: &App, cam: Camera) {
+    let id = cam.id.clone();
+    let job = tokio::spawn(record(app.data.clone(), cam));
+    app.jobs.lock().await.insert(id, job);
+}
+async fn cam(app: &App, id: &str) -> Result<Camera, (StatusCode, String)> {
+    app.cams.lock().await.iter().find(|c| c.id == id).cloned()
+        .ok_or((StatusCode::NOT_FOUND, "Kamera tidak ada".into()))
+}
+
+async fn scan(axum::extract::Query(q): axum::extract::Query<HashMap<String, String>>) -> Api {
+    let mut found = onvif::discover().await.unwrap_or_default();
+    if let Some(net) = q.get("net").filter(|n| !n.is_empty()) {
+        found.extend(onvif::sweep(net).await.map_err(bad)?);
+    }
+    found.sort();
+    found.dedup();
+    Ok(Json(json!(found)))
+}
+
+async fn list(State(app): S) -> Api {
+    let night = app.night.lock().await;
+    Ok(Json(app.cams.lock().await.iter().map(|c| json!({
+        "id": c.id, "name": c.name, "det": c.det, "ptz": c.info.ptz.is_some(), "night": night.get(&c.id)
+    })).collect()))
+}
+
+#[derive(Deserialize)]
+struct Add { name: String, address: String, user: String, pass: String }
+
+async fn add(State(app): S, Json(a): Json<Add>) -> Api {
+    let info = onvif::probe(&a.address, &a.user, &a.pass).await.map_err(bad)?;
+    let c = Camera { id: uuid::Uuid::new_v4().to_string(), name: a.name, user: a.user, pass: a.pass, info, det: Det::default() };
+    let mut cams = app.cams.lock().await;
+    cams.push(c.clone());
+    save(&app, &cams).await.map_err(bad)?;
+    start(&app, c).await;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn remove(State(app): S, Path(id): Path<String>) -> Api {
+    cam(&app, &id).await?;
+    if let Some(j) = app.jobs.lock().await.remove(&id) { j.abort(); }
+    let mut cams = app.cams.lock().await;
+    cams.retain(|c| c.id != id);
+    save(&app, &cams).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct Move { x: f32, y: f32, z: f32 }
+async fn ptz(State(app): S, Path(id): Path<String>, Json(m): Json<Move>) -> Api {
+    let c = cam(&app, &id).await?;
+    onvif::ptz(&c.info, &c.user, &c.pass, m.x, m.y, m.z).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+#[derive(Deserialize)]
+struct Ir { mode: String }
+async fn ir(State(app): S, Path(id): Path<String>, Json(b): Json<Ir>) -> Api {
+    let c = cam(&app, &id).await?;
+    onvif::ir_cut(&c.info, &c.user, &c.pass, &b.mode).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn recordings(State(app): S, Path(id): Path<String>) -> Api {
+    cam(&app, &id).await?;
+    let mut names = vec![];
+    if let Ok(mut dir) = fs::read_dir(app.data.join("rec").join(&id)).await {
+        while let Ok(Some(f)) = dir.next_entry().await { names.push(f.file_name().to_string_lossy().into_owned()); }
+    }
+    names.sort_by(|a, b| b.cmp(a));
+    Ok(Json(json!(names)))
+}
+
+async fn auth(State(expect): State<Arc<String>>, req: Request, next: Next) -> Response {
+    let ok = req.headers().get(header::AUTHORIZATION).is_some_and(|v| v.as_bytes() == expect.as_bytes());
+    if ok { return next.run(req).await; }
+    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"Penjaga\"")]).into_response()
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+    let password = env("NVR_PASSWORD", "");
+    if password.is_empty() { return Err("Set NVR_PASSWORD dulu".into()); }
+    let expect = Arc::new(format!("Basic {}", B64.encode(format!("admin:{password}"))));
+    let data = PathBuf::from(env("DATA_DIR", "/data"));
+    fs::create_dir_all(data.join("rec")).await?;
+    fs::create_dir_all(data.join("live")).await?;
+    fs::create_dir_all(data.join("photos")).await?;
+    let cams: Vec<Camera> = match fs::read(data.join("cameras.json")).await {
+        Ok(b) => serde_json::from_slice(&b)?,
+        Err(_) => vec![],
+    };
+    let settings: Settings = match fs::read(data.join("settings.json")).await {
+        Ok(b) => serde_json::from_slice(&b)?,
+        Err(_) => Settings::default(),
+    };
+    let app = Arc::new(App { settings: Mutex::new(settings), data: data.clone(), cams: Mutex::new(cams.clone()), jobs: Default::default(), night: Default::default() });
+    for c in cams { start(&app, c).await; }
+    tokio::spawn(housekeeping(app.clone(), env("RETENTION_DAYS", "7").parse()?));
+
+    tokio::spawn(motion(app.clone()));
+
+    let router = Router::new()
+        .route("/api/scan", get(scan))
+        .route("/api/cameras", get(list).post(add))
+        .route("/api/cameras/:id", delete(remove).put(update))
+        .route("/api/settings", get(get_settings).post(set_settings))
+        .route("/api/cameras/:id/ptz", post(ptz))
+        .route("/api/cameras/:id/ir", post(ir))
+        .route("/api/cameras/:id/recordings", get(recordings))
+        .route("/api/cameras/:id/snapshot", post(snapshot))
+        .route("/api/photos", get(photos))
+        .nest_service("/photo", ServeDir::new(data.join("photos")))
+        .nest_service("/live", ServeDir::new(data.join("live")))
+        .nest_service("/rec", ServeDir::new(data.join("rec")))
+        .fallback_service(ServeDir::new("static"))
+        .layer(middleware::from_fn_with_state(expect, auth))
+        .with_state(app);
+    let port = env("PORT", "8095");
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
+    println!("Penjaga NVR di port {port}");
+    axum::serve(listener, router).await?;
+    Ok(())
+}

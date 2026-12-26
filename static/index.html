@@ -1,0 +1,173 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Penjaga NVR</title>
+<style>
+:root{color-scheme:dark;--bg:#14161f;--side:#1d2030;--line:#343950;--ink:#eceef6;--hi:#f2b84b}
+*{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",sans-serif}
+nav{width:180px;background:var(--side);padding:16px 8px;flex:none}nav b{display:block;font-size:20px;padding:0 8px 16px;color:var(--hi)}
+nav button{display:block;width:100%;text-align:left;border:0;margin:2px 0}
+button,input,select{font:inherit;color:inherit;background:var(--side);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover,button[aria-current=true]{background:var(--line);color:var(--hi)}
+main{flex:1;padding:12px;min-width:0}section[hidden]{display:none}.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+#grid{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr))}
+figure{margin:0;background:var(--side);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+video,img{width:100%;display:block;background:#000}video{aspect-ratio:16/9}figcaption{padding:6px 8px}figcaption .row{margin:4px 0 0}
+#photos{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.bar{position:relative;height:34px;background:var(--side);border:1px solid var(--line);margin-bottom:10px}.bar button{position:absolute;top:0;bottom:0;padding:0;min-width:3px;border:0;border-radius:0;background:#4f7cac}.bar button:hover,.bar button:focus-visible{background:#8fb8e0}.bar i{position:absolute;top:0;height:10px;width:2px;background:var(--hi);pointer-events:none}.scale{display:flex;justify-content:space-between;font-size:12px}#player{max-width:900px}
+@media(max-width:700px){body{display:block}nav{width:auto;display:flex;flex-wrap:wrap}nav button{width:auto}#grid{grid-template-columns:1fr}}
+body{background:radial-gradient(circle at 80% -10%,#2b2f55,var(--bg) 55%) fixed}
+nav{width:220px;border-right:1px solid var(--line);position:sticky;top:0;height:100vh}
+nav b{letter-spacing:.04em;font-size:24px}nav button{display:flex;gap:10px;align-items:center;padding:11px 12px;background:none;transition:.15s}
+nav button[aria-current=true]{background:linear-gradient(90deg,#f2b84b33,transparent);box-shadow:inset 3px 0 var(--hi)}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#arm{margin-top:24px;justify-content:center;border:1px solid #58c08a;color:#7ee0ad}#arm.off{border-color:#e06c75;color:#ff9aa2}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+#stats div{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:10px 14px}#stats strong{display:block;font-size:26px;color:var(--hi)}
+figure{border-radius:14px;box-shadow:0 8px 24px #0006}figcaption [data-id]{font-weight:600}
+@media(max-width:700px){nav{position:static;width:auto;height:auto}#arm{margin:0}}
+figure{position:relative}
+#grid figcaption .row{position:absolute;left:0;right:0;top:0;padding:8px;background:linear-gradient(#000c,#0000);opacity:0;transition:.2s}
+#grid figure:hover .row,#grid figure:focus-within .row{opacity:1}@media(hover:none){#grid figcaption .row{opacity:1}}
+body.wall nav,body.wall #stats,body.wall #msg{display:none}body.wall main{padding:4px}body.wall #live>.row{opacity:.15}body.wall #live>.row:hover{opacity:1}
+#peek{position:fixed;width:240px;pointer-events:none;border:2px solid var(--hi);z-index:5}#peek[hidden]{display:none}
+#toasts{position:fixed;right:12px;bottom:12px;width:260px;z-index:6}#toasts figure{margin-top:8px;border-color:var(--hi)}
+#plan{position:relative;max-width:1000px;cursor:crosshair}#plan span{position:absolute;translate:-50% -50%;background:var(--side);border:2px solid #58c08a;border-radius:20px;padding:4px 10px;pointer-events:none;white-space:nowrap}
+#plan span.alarm{border-color:#e06c75;background:#e06c75;animation:blink .7s infinite alternate}@keyframes blink{to{opacity:.35}}
+</style>
+<nav><b>Penjaga</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
+<main><p id="msg" role="status"></p>
+<section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="1">1 kolom</option><option value="2" selected>2 kolom</option><option value="3">3 kolom</option></select></div><div id="grid"></div></section>
+<section id="rec" hidden><div class="row">Tanggal <input id="day" type="date"></div><div id="lines"></div><p id="now">Klik blok di timeline untuk memutar.</p><video id="player" controls></video></section>
+<section id="foto" hidden><div class="row">Tanggal <input id="fday" type="date"> <button id="fall">Semua tanggal</button></div><div id="photos"></div></section>
+<section id="kam" hidden><div class="row">Subnet <input id="net" placeholder="192.168.1" size="14"><button id="scan">Cari kamera otomatis</button><select id="found"></select></div>
+<div class="row"><input id="name" placeholder="Nama kamera"><input id="address" size="40" placeholder="http://IP/onvif/device_service"><input id="user" placeholder="User ONVIF"><input id="pass" type="password" placeholder="Password"><button id="add">Tambah kamera</button></div>
+<div id="list"></div></section>
+<section id="denah" hidden><div class="row">Gambar denah <input id="planfile" type="file" accept="image/*"> Letakkan <select id="pinsel"></select> lalu klik pada denah</div><div id="plan"><img id="planimg" alt="Denah"></div></section>
+<section id="set" hidden><div class="row">Jadwal deteksi: dari jam <input id="from" type="number" min="0" max="23"> sampai <input id="to" type="number" min="0" max="23"> (sama = sepanjang hari)</div>
+<div class="row">Batas penyimpanan (GB) <input id="max_gb" type="number" min="0"></div>
+<div class="row"><input id="token" type="password" size="40" placeholder="Token bot Telegram"><input id="chat" placeholder="Chat ID"></div>
+<button id="saveset">Simpan pengaturan</button></section></main><video id="peek" muted preload="metadata" hidden></video><div id="toasts" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
+let cams=[], players=[];
+async function api(path,method='GET',body){
+  const r=await fetch('/api/'+path,{method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
+  if(!r.ok){const t=await r.text();say(t);throw Error(t)} return r.json();
+}
+function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+const label=c=>c.name+(c.night==null?' (menunggu video)':c.night?' (IR / malam)':' (siang)');
+function show(v){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==v);
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));say('');
+  if(v==='rec')files(); if(v==='foto')photos()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+$('cols').onchange=e=>$('grid').style.setProperty('--cols',e.target.value);
+async function load(){
+  cams=await api('cameras');players.forEach(h=>h.destroy());players=[];
+  ['grid','which','list'].forEach(i=>$(i).replaceChildren());
+  if(!cams.length)el('p','Belum ada kamera. Tambahkan di menu Kamera.',$('grid'));
+  cams.forEach(c=>{
+    el('option',c.name,$('which')).value=c.id;
+    const f=el('figure','',$('grid')), v=el('video','',f), cap=el('figcaption','',f);
+    el('span',label(c),cap).dataset.id=c.id;v.muted=v.autoplay=v.playsInline=true;
+    v.ondblclick=()=>v.requestFullscreen();
+    const src=`/live/${c.id}/index.m3u8`;
+    if(window.Hls&&Hls.isSupported()){const h=new Hls();players.push(h);h.loadSource(src);h.attachMedia(v);
+      h.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)setTimeout(()=>h.loadSource(src),3000)})}else v.src=src;
+    const bar=el('div','',cap);bar.className='row';
+    el('button','Ambil foto',bar).onclick=()=>api(`cameras/${c.id}/snapshot`,'POST').then(()=>say('Foto disimpan'));
+    el('button','Layar penuh',bar).onclick=()=>v.requestFullscreen();
+    [['IR otomatis','AUTO'],['Siang','ON'],['Malam','OFF']].forEach(([t,mode])=>
+      el('button',t,bar).onclick=()=>api(`cameras/${c.id}/ir`,'POST',{mode}).then(()=>say('Mode IR diubah')));
+    if(c.ptz)[['←',-.5,0,0],['→',.5,0,0],['↑',0,.5,0],['↓',0,-.5,0],['Zoom +',0,0,.5],['Zoom −',0,0,-.5]].forEach(([t,x,y,z])=>{
+      const b=el('button',t,bar), go=(x,y,z)=>api(`cameras/${c.id}/ptz`,'POST',{x,y,z});
+      b.onpointerdown=()=>go(x,y,z);b.onpointerup=b.onpointercancel=()=>go(0,0,0)});
+    const row=el('div',c.name+' ',$('list'));row.className='row';
+    const d=el('details','',row);el('summary','Atur',d);
+    const name=el('input','',d);name.value=c.name;
+    const on=el('input','',el('label','Deteksi gerak ',d));on.type='checkbox';on.checked=c.det.on;
+    const sens=el('input','',el('label',' Sensitivitas ',d));sens.type='range';sens.min=1;sens.max=10;sens.value=c.det.sens;
+    el('div','Masker: centang kotak yang diabaikan (hanya untuk deteksi)',d);
+    const boxes=[];for(let y=0;y<3;y++){const line=el('div','',d);for(let x=0;x<3;x++){const b=el('input','',line);b.type='checkbox';b.checked=!!(c.det.mask&(1<<(y*3+x)));boxes.push(b)}}
+    el('button','Simpan kamera',d).onclick=async()=>{const mask=boxes.reduce((m,b,i)=>b.checked?m|(1<<i):m,0);
+      await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask}});await load();say('Tersimpan')};
+    const del=el('button','Hapus',row);del.onclick=async()=>{if(del.textContent==='Hapus'){del.textContent='Klik lagi untuk hapus';return}
+      await api('cameras/'+c.id,'DELETE');load()};
+  });
+}
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const secs=n=>+n.slice(9,11)*3600+ +n.slice(11,13)*60+ +n.slice(13,15);
+const clock=t=>[t/3600,t/60%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
+function play(id,list,i,title){const p=$('player');p.src=`/rec/${id}/${list[i]}`;p.play();
+  $('now').textContent=`${title}, mulai ${clock(secs(list[i]))}`;p.onended=()=>{if(list[i+1])play(id,list,i+1,title)}}
+async function files(){
+  const day=$('day').value.replaceAll('-',''), shots=await api('photos'), box=document.createDocumentFragment();
+  for(const c of cams){
+    const list=(await api(`cameras/${c.id}/recordings`)).filter(n=>n.startsWith(day)).sort();
+    el('div',`${c.name} (${list.length} klip)`,box);const bar=el('div','',box);bar.className='bar';
+    list.forEach((n,i)=>{const t=secs(n), end=Math.min(t+600,list[i+1]?secs(list[i+1]):86400);
+      const b=el('button','',bar);b.style.left=t/864+'%';b.style.width=(end-t)/864+'%';b.title=clock(t);b.dataset.src=`/rec/${c.id}/${n}`;b.setAttribute('aria-label',`${c.name} ${clock(t)}`);
+      b.onclick=()=>play(c.id,list,i,c.name)});
+    shots.filter(n=>n.startsWith(day)&&n.endsWith(`_gerak_${c.id}.jpg`)).forEach(n=>el('i','',bar).style.left=secs(n)/864+'%');
+  }
+  const scale=el('div','',box);scale.className='scale';['00:00','06:00','12:00','18:00','24:00'].forEach(t=>el('span',t,scale));
+  $('lines').replaceChildren(box);
+}
+$('day').value=today();$('day').onchange=files;
+$('fday').onchange=()=>photos();$('fall').onclick=()=>{$('fday').value='';photos()};
+async function photos(){const day=$('fday').value.replaceAll('-','');const list=(await api('photos')).filter(n=>n.startsWith(day)).slice(0,120);$('photos').replaceChildren();
+  if(!list.length)el('p','Belum ada foto.',$('photos'));
+  list.forEach(n=>{const[t,kind,rest]=n.split('_'), c=cams.find(c=>rest.startsWith(c.id));
+    const f=el('figure','',$('photos')), a=el('a','',f), i=el('img','',a);a.href=i.src='/photo/'+n;a.target='_blank';i.loading='lazy';
+    el('figcaption',`${c?c.name:'Kamera dihapus'}, ${kind}, ${t}`,f)})}
+$('scan').onclick=async()=>{say('Mencari…');localStorage.net=$('net').value;const list=await api('scan?net='+encodeURIComponent($('net').value));$('found').replaceChildren();
+  list.forEach(a=>el('option',a,$('found')));$('address').value=list[0]||'';say(list.length+' kamera ditemukan')};
+$('found').onchange=e=>$('address').value=e.target.value;
+$('add').onclick=async()=>{say('Menghubungkan…');await api('cameras','POST',Object.fromEntries(['name','address','user','pass'].map(k=>[k,$(k).value])));await load();show('live')};
+setInterval(async()=>(await api('cameras')).forEach(c=>{const t=document.querySelector(`[data-id="${c.id}"]`);if(t)t.textContent=label(c)}),30000);
+let set={};
+const armText=()=>{$('arm').textContent=set.armed?'Deteksi aktif':'Deteksi mati';$('arm').classList.toggle('off',!set.armed);stats()};
+async function stats(){const day=today().replaceAll('-',''), shots=await api('photos'), list=await api('cameras');
+  $('stats').replaceChildren();[['Kamera',list.length],['Video aktif',list.filter(c=>c.night!=null).length],
+  ['Gerakan hari ini',shots.filter(n=>n.startsWith(day)&&n.includes('_gerak_')).length],['Status',set.armed?'Arm':'Disarm']]
+  .forEach(([t,v])=>{const d=el('div',t,$('stats'));el('strong',v,d)})}
+setInterval(stats,30000);
+$('net').value=localStorage.net||(/^(192\.168|10)\./.test(location.hostname)?location.hostname.split('.').slice(0,3).join('.'):'');
+async function loadSet(){set=await api('settings');['from','to','max_gb','chat'].forEach(k=>$(k).value=set[k]);
+  $('token').placeholder=set.has_token?'Token tersimpan (isi untuk ganti)':'Token bot Telegram';armText()}
+const saveSet=async()=>{await api('settings','POST',{armed:set.armed,from:+$('from').value,to:+$('to').value,max_gb:+$('max_gb').value,chat:$('chat').value,token:$('token').value});$('token').value='';await loadSet();say('Tersimpan')};
+$('saveset').onclick=saveSet;$('arm').onclick=()=>{set.armed=!set.armed;saveSet()};
+// Wall dan slideshow
+const figs=()=>[...document.querySelectorAll('#grid figure')];
+let timer;
+function stopSlide(){clearInterval(timer);timer=0;figs().forEach(f=>f.style.display='');$('grid').style.setProperty('--cols',$('cols').value);$('slide').textContent='Slideshow'}
+$('slide').onclick=()=>{if(timer)return stopSlide();let i=0;const step=()=>{const all=figs();all.forEach((f,n)=>f.style.display=n===i%all.length?'':'none');i++};
+  $('grid').style.setProperty('--cols',1);step();timer=setInterval(step,8000);$('slide').textContent='Hentikan slideshow'};
+$('wall').onclick=()=>{if(document.fullscreenElement)return document.exitFullscreen();document.body.classList.add('wall');document.documentElement.requestFullscreen()};
+document.onfullscreenchange=()=>{if(!document.fullscreenElement)document.body.classList.remove('wall')};
+// Cuplikan di timeline
+$('lines').onmouseover=e=>{const src=e.target.dataset.src;if(!src)return;const p=$('peek'),r=e.target.getBoundingClientRect();
+  p.src=src+'#t=2';p.style.left=Math.min(r.left,innerWidth-250)+'px';p.style.top=Math.max(0,r.top-145)+'px';p.hidden=false};
+$('lines').onmouseout=()=>$('peek').hidden=true;
+// Denah (disimpan di browser ini)
+const pins=()=>JSON.parse(localStorage.pins||'{}');
+function drawPlan(){$('planimg').src=localStorage.plan||'';$('pinsel').replaceChildren();$('plan').querySelectorAll('span').forEach(x=>x.remove());
+  cams.forEach(c=>{el('option',c.name,$('pinsel')).value=c.id;const at=pins()[c.id];if(!at)return;
+    const m=el('span',c.name,$('plan'));m.dataset.pin=c.id;m.style.left=at[0]+'%';m.style.top=at[1]+'%'})}
+document.querySelector('[data-v=denah]').addEventListener('click',drawPlan);
+$('planfile').onchange=async e=>{const file=e.target.files[0];if(!file)return;const img=await createImageBitmap(file), k=Math.min(1,1600/img.width), cv=document.createElement('canvas');
+  cv.width=img.width*k;cv.height=img.height*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+  try{localStorage.plan=cv.toDataURL('image/jpeg',.8);drawPlan()}catch{say('Gambar terlalu besar')}};
+$('planimg').onclick=e=>{const r=e.target.getBoundingClientRect(),all=pins();
+  all[$('pinsel').value]=[(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100];localStorage.pins=JSON.stringify(all);const keep=$('pinsel').value;drawPlan();$('pinsel').value=keep};
+// Notifikasi gerakan
+let seen;
+$('notif').onclick=async()=>say(window.Notification&&await Notification.requestPermission()==='granted'?'Notifikasi aktif':'Notifikasi browser tidak diizinkan');
+async function watch(){const list=(await api('photos')).filter(n=>n.includes('_gerak_'));
+  if(seen)list.filter(n=>!seen.has(n)).slice(0,3).forEach(n=>{const id=n.split('_')[2].replace('.jpg',''), name=cams.find(c=>c.id===id)?.name||'Kamera';
+    const card=el('figure','',$('toasts'));el('img','',card).src='/photo/'+n;el('figcaption','Gerakan di '+name,card);setTimeout(()=>card.remove(),8000);
+    if(window.Notification&&Notification.permission==='granted')new Notification('Gerakan di '+name,{icon:'/photo/'+n});
+    const pin=document.querySelector(`[data-pin="${id}"]`);if(pin){pin.classList.add('alarm');setTimeout(()=>pin.classList.remove('alarm'),10000)}});
+  seen=new Set(list)}
+watch();setInterval(watch,5000);
+show('live');load();loadSet();
+</script></html>

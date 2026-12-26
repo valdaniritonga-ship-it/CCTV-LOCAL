@@ -1,0 +1,12 @@
+services:
+  penjaga:
+    build: .
+    ports:
+      - "8095:8095"
+    restart: unless-stopped
+    environment:
+      NVR_PASSWORD: ${NVR_PASSWORD:?isi NVR_PASSWORD}
+      RETENTION_DAYS: "7"
+      TZ: Asia/Jakarta
+    volumes:
+      - ./data:/data

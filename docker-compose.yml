@@ -1,0 +1,21 @@
+name: penjaga
+services:
+  penjaga:
+    build: .
+    image: penjaga:arm64
+    platform: linux/arm64
+    container_name: penjaga
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      NVR_PASSWORD: ${NVR_PASSWORD:?isi NVR_PASSWORD di file .env}
+      RETENTION_DAYS: "7"
+      TZ: Asia/Jakarta
+      PORT: "8095"
+    volumes:
+      - /DATA/AppData/penjaga:/data
+x-casaos:
+  main: penjaga
+  port_map: "8095"
+  title:
+    en_us: Penjaga NVR

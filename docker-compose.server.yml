@@ -1,0 +1,13 @@
+name: penjaga
+services:
+  penjaga:
+    image: ghcr.io/USERNAME/penjaga:latest
+    container_name: penjaga
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      NVR_PASSWORD: ${NVR_PASSWORD:?isi NVR_PASSWORD di file .env}
+      RETENTION_DAYS: "7"
+      TZ: Asia/Jakarta
+    volumes:
+      - /DATA/AppData/penjaga:/data
