@@ -50,6 +50,17 @@ public class MainActivity extends Activity {
                 full = null;
             }
         });
+        web.setDownloadListener((link, agent, disposition, mime, length) -> {
+            android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(android.net.Uri.parse(link));
+            String auth = "admin:" + prefs.getString("pass", "");
+            r.addRequestHeader("Authorization", "Basic " + android.util.Base64.encodeToString(auth.getBytes(), android.util.Base64.NO_WRAP));
+            String name = URLUtil.guessFileName(link, disposition, mime);
+            r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            if (android.os.Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            else r.setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, name);
+            ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+            android.widget.Toast.makeText(this, "Mengunduh " + name, android.widget.Toast.LENGTH_SHORT).show();
+        });
         String url = prefs.getString("url", "");
         if (url.isEmpty()) askAddress("Alamat server"); else web.loadUrl(url);
     }
@@ -78,7 +89,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         EditText pass = field("Password admin", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(pass);
-        new AlertDialog.Builder(this).setTitle("Login Penjaga").setView(box).setCancelable(false)
+        new AlertDialog.Builder(this).setTitle("Login RustCCTVWatch").setView(box).setCancelable(false)
             .setPositiveButton("Masuk", (d, w) -> {
                 String p = pass.getText().toString();
                 prefs.edit().putString("pass", p).apply();
@@ -89,7 +100,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        new AlertDialog.Builder(this).setTitle("Penjaga NVR")
+        new AlertDialog.Builder(this).setTitle("RustCCTVWatch")
             .setPositiveButton("Keluar", (d, w) -> finish())
             .setNeutralButton("Ganti alamat", (d, w) -> askAddress("Alamat server"))
             .setNegativeButton("Batal", null).show();
