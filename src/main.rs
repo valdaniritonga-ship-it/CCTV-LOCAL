@@ -477,26 +477,128 @@ async fn recordings(State(app): S, Path(id): Path<String>) -> Api {
     Ok(Json(json!(names)))
 }
 
-type Guard = Arc<(String, std::sync::Mutex<HashMap<std::net::IpAddr, (u32, std::time::Instant)>>)>;
+struct Auth {
+    admin: String,
+    viewer: String,
+    sessions: std::sync::Mutex<HashMap<String, (bool, std::time::Instant, String)>>,
+    users: std::sync::Mutex<Vec<User>>,
+    file: PathBuf,
+    fails: std::sync::Mutex<HashMap<std::net::IpAddr, (u32, std::time::Instant)>>,
+}
+type Guard = Arc<Auth>;
 
-/// Basic auth; 10 password salah dalam 5 menit akan memblokir IP tersebut.
-async fn auth(State(g): State<Guard>, axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+/// Akun buatan admin; password disimpan sebagai hash bcrypt.
+#[derive(Clone, Serialize, Deserialize)]
+struct User { name: String, hash: String, admin: bool }
+
+fn save_users(g: &Auth, users: &[User]) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(&g.file, serde_json::to_vec_pretty(users)?)?;
+    std::fs::set_permissions(&g.file, std::fs::Permissions::from_mode(0o600))
+}
+
+async fn list_users(State(g): State<Guard>) -> Api {
+    Ok(Json(g.users.lock().unwrap().iter().map(|u| json!({"name": u.name, "admin": u.admin})).collect()))
+}
+
+#[derive(Deserialize)]
+struct NewUser { name: String, pass: String, admin: bool }
+
+/// Buat akun baru, atau ganti password dan peran jika nama sudah ada.
+async fn put_user(State(g): State<Guard>, Json(n): Json<NewUser>) -> Api {
+    let name = n.name.trim().to_lowercase();
+    if name.len() < 3 || name.len() > 32 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err(bad("Nama 3-32 karakter: huruf, angka, - atau _"));
+    }
+    if name == "admin" || name == "viewer" { return Err(bad("Nama admin dan viewer diatur lewat environment")); }
+    if n.pass.len() < 8 || n.pass.len() > 72 { return Err(bad("Password 8-72 karakter")); }
+    let hash = bcrypt::hash(&n.pass, 10).map_err(bad)?;
+    let mut users = g.users.lock().unwrap();
+    users.retain(|u| u.name != name);
+    users.push(User { name: name.clone(), hash, admin: n.admin });
+    save_users(&g, &users).map_err(bad)?;
+    g.sessions.lock().unwrap().retain(|_, s| s.2 != name);
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn delete_user(State(g): State<Guard>, Path(name): Path<String>) -> Api {
+    let mut users = g.users.lock().unwrap();
+    users.retain(|u| u.name != name);
+    save_users(&g, &users).map_err(bad)?;
+    g.sessions.lock().unwrap().retain(|_, s| s.2 != name);
+    Ok(Json(json!({"ok": true})))
+}
+#[derive(Clone, Copy)]
+struct Admin(bool);
+const MONTH: u64 = 30 * 86400;
+
+fn sid(h: &axum::http::HeaderMap) -> Option<String> {
+    h.get(header::COOKIE)?.to_str().ok()?.split(';')
+        .find_map(|p| p.trim().strip_prefix("sid=").map(str::to_string))
+}
+
+/// Viewer hanya boleh membaca video, rekaman, foto, dan status.
+async fn auth(State(g): State<Guard>, mut req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
+    if path == "/login.html" || path == "/api/login" { return next.run(req).await; }
+    let role = sid(req.headers()).and_then(|t| g.sessions.lock().unwrap().get(&t)
+        .filter(|s| s.1.elapsed().as_secs() < MONTH).map(|s| s.0));
+    let Some(admin) = role else {
+        if path == "/" || path == "/index.html" {
+            return axum::response::Redirect::to("/login.html").into_response();
+        }
+        return (StatusCode::UNAUTHORIZED, "Silakan login").into_response();
+    };
+    let get = req.method() == axum::http::Method::GET || req.method() == axum::http::Method::HEAD;
+    let allowed = admin || path == "/api/logout" || (get && (!path.starts_with("/api/")
+        || ["/api/me", "/api/cameras", "/api/photos", "/api/system"].contains(&path.as_str())
+        || (path.starts_with("/api/cameras/") && path.ends_with("/recordings"))));
+    if !allowed { return (StatusCode::FORBIDDEN, "Akun viewer hanya bisa melihat").into_response(); }
+    req.extensions_mut().insert(Admin(admin));
+    next.run(req).await
+}
+
+#[derive(Deserialize)]
+struct Login { user: String, pass: String }
+
+/// 10 password salah dalam 5 menit memblokir IP tersebut.
+async fn login(State(g): State<Guard>, axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>, Json(l): Json<Login>) -> Response {
     let ip = addr.ip();
-    let given = req.headers().get(header::AUTHORIZATION).map(|v| v.as_bytes() == g.0.as_bytes());
+    let role;
     {
-        let mut fails = g.1.lock().unwrap();
+        let mut fails = g.fails.lock().unwrap();
         fails.retain(|_, f| f.1.elapsed().as_secs() < 300);
         if fails.get(&ip).is_some_and(|f| f.0 >= 10) {
             return (StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Tunggu 5 menit.").into_response();
         }
-        if given == Some(false) {
-            let f = fails.entry(ip).or_insert((0, std::time::Instant::now()));
-            f.0 += 1;
+        role = if l.user == "admin" { (l.pass == g.admin).then_some(true) }
+            else if l.user == "viewer" { (!g.viewer.is_empty() && l.pass == g.viewer).then_some(false) }
+            else {
+                let found = g.users.lock().unwrap().iter().find(|u| u.name == l.user).cloned();
+                found.filter(|u| bcrypt::verify(&l.pass, &u.hash).unwrap_or(false)).map(|u| u.admin)
+            };
+        if role.is_none() {
+            fails.entry(ip).or_insert((0, std::time::Instant::now())).0 += 1;
             eprintln!("Login gagal dari {ip}");
+            return (StatusCode::UNAUTHORIZED, "User atau password salah").into_response();
         }
     }
-    if given == Some(true) { return next.run(req).await; }
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"RustCCTVWatch\"")]).into_response()
+    let token = B64.encode(rand::random::<[u8; 32]>());
+    let mut sessions = g.sessions.lock().unwrap();
+    sessions.retain(|_, s| s.1.elapsed().as_secs() < MONTH);
+    sessions.insert(token.clone(), (role == Some(true), std::time::Instant::now(), l.user.clone()));
+    let cookie = format!("sid={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MONTH}");
+    ([(header::SET_COOKIE, cookie)], Json(json!({"ok": true}))).into_response()
+}
+
+async fn logout(State(g): State<Guard>, headers: axum::http::HeaderMap) -> Response {
+    if let Some(t) = sid(&headers) { g.sessions.lock().unwrap().remove(&t); }
+    ([(header::SET_COOKIE, "sid=; Path=/; Max-Age=0")], Json(json!({"ok": true}))).into_response()
+}
+
+async fn me(State(app): S, axum::Extension(Admin(admin)): axum::Extension<Admin>) -> Api {
+    let armed = app.settings.lock().await.armed;
+    Ok(Json(json!({"role": if admin { "admin" } else { "viewer" }, "armed": armed})))
 }
 
 async fn notify(app: &App, text: String) {
@@ -558,11 +660,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
     let password = env("NVR_PASSWORD", "");
     if password.is_empty() { return Err("Set NVR_PASSWORD dulu".into()); }
-    let expect = format!("Basic {}", B64.encode(format!("admin:{password}")));
+    let viewer = env("NVR_VIEWER_PASSWORD", "");
     let data = PathBuf::from(env("DATA_DIR", "/data"));
     fs::create_dir_all(data.join("rec")).await?;
     fs::create_dir_all(data.join("live")).await?;
     fs::create_dir_all(data.join("photos")).await?;
+    let file = data.join("users.json");
+    let users: Vec<User> = match fs::read(&file).await {
+        Ok(b) => serde_json::from_slice(&b)?,
+        Err(_) => vec![],
+    };
+    let guard: Guard = Arc::new(Auth { admin: password, viewer, users: std::sync::Mutex::new(users), file,
+        sessions: Default::default(), fails: Default::default() });
     let cams: Vec<Camera> = match fs::read(data.join("cameras.json")).await {
         Ok(b) => serde_json::from_slice(&b)?,
         Err(_) => vec![],
@@ -590,13 +699,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/cameras/:id/snapshot", post(snapshot))
         .route("/api/photos", get(photos))
         .route("/api/system", get(system))
+        .route("/api/me", get(me))
         .route("/api/cameras/:id/home", post(set_home))
         .nest_service("/photo", ServeDir::new(data.join("photos")))
         .nest_service("/live", ServeDir::new(data.join("live")))
         .nest_service("/rec", ServeDir::new(data.join("rec")))
         .fallback_service(ServeDir::new("static"))
-        .layer(middleware::from_fn_with_state(Guard::new((expect, Default::default())), auth))
-        .with_state(app);
+        .with_state(app)
+        .merge(Router::new().route("/api/login", post(login)).route("/api/logout", post(logout))
+            .route("/api/users", get(list_users).post(put_user)).route("/api/users/:name", delete(delete_user)).with_state(guard.clone()))
+        .layer(middleware::from_fn_with_state(guard, auth));
     let port = env("PORT", "8095");
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
     println!("RustCCTVWatch di port {port}");
