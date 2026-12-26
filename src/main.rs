@@ -76,8 +76,17 @@ async fn is_night(playlist: PathBuf) -> Option<bool> {
     Some(sum / (px.len() as u32 / 3) < 8)
 }
 
+/// Video live dianggap basi jika playlist tidak diperbarui 30 detik.
+fn fresh(data: &std::path::Path, id: &str) -> bool {
+    std::fs::metadata(data.join("live").join(id).join("index.m3u8"))
+        .and_then(|m| m.modified()).ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|a| a.as_secs() < 30)
+}
+
 /// Simpan satu foto dari video live. Nama: waktu_jenis_idkamera.jpg
 async fn snap(data: &std::path::Path, id: &str, kind: &str) -> Option<PathBuf> {
+    if !fresh(data, id) { return None; }
     let name = format!("{}_{kind}_{id}.jpg", chrono::Local::now().format("%Y%m%d-%H%M%S"));
     let job = Command::new("ffmpeg").args(["-loglevel", "error", "-i"])
         .arg(data.join("live").join(id).join("index.m3u8"))
@@ -107,7 +116,7 @@ async fn motion(app: Arc<App>) {
         let cams = app.cams.lock().await.clone();
         let set = app.settings.lock().await.clone();
         for c in cams {
-            if !set.active() || !c.det.on { continue; }
+            if !set.active() || !c.det.on || !fresh(&app.data, &c.id) { continue; }
             if last.get(&c.id).is_some_and(|t| t.elapsed().as_secs() < 60) { continue; }
             let job = Command::new("ffmpeg").args(["-loglevel", "error", "-i"])
                 .arg(app.data.join("live").join(&c.id).join("index.m3u8"))
