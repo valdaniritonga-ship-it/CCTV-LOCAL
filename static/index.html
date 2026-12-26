@@ -63,9 +63,27 @@ nav b{color:var(--hi)}nav button[aria-current=true]{background:#2dd4bf1a;box-sha
 body.wall #cams{display:none}
 @media(max-width:1000px){#stage{display:block}#cams{display:none}}
 body.viewer [data-v=kam],body.viewer [data-v=set],body.viewer [data-v=users],body.viewer #arm,body.viewer .joy,body.viewer #planfile,body.viewer #pinsel,body.viewer #grid figcaption button:not([title="Layar penuh"]){display:none!important}
+nav{width:240px;display:flex;flex-direction:column;overflow-y:auto}nav b{padding:4px 8px 0;font-size:18px;letter-spacing:.04em}
+nav b::after{content:"NVR CONSOLE";display:block;font:10px Consolas,monospace;letter-spacing:.25em;opacity:.7;margin-bottom:14px}
+nav button[data-v]{border:1px solid transparent;border-radius:8px}nav button[aria-current=true]{border-color:#2dd4bf40}
+#foot{margin-top:auto;padding:12px 8px;border-top:1px solid var(--line);font-size:11px}body.mini #foot,body.mini nav b::after{display:none}
+.meter{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;width:0;background:var(--hi)}.meter.big{height:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:2px 4px 10px;margin-bottom:10px}header h2{margin:0;font-size:18px}header small{opacity:.6}
+#who{display:flex;gap:12px;align-items:center}#clock{margin:0;border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:14px}
+.panel{border-radius:12px}.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;margin-bottom:10px}
+#kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}#kpi div{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:12px}
+#kpi strong{display:block;font:700 26px Consolas,monospace;margin-top:6px;color:var(--hi)}#kpi .warn strong{color:#fbbf24}
+#homegrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}#preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px}
+#preview figure canvas{width:100%;aspect-ratio:16/9;display:block;background:#000}#preview figcaption{font-size:12px}
+#log{max-height:420px;overflow:auto}#log button{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px;border-radius:8px;border-color:#2dd4bf40}
+#list>.row{border-bottom:1px solid var(--line);padding:8px 0;margin:0;align-items:flex-start}.badge{margin-left:auto;font-size:11px;border-radius:20px;padding:2px 10px;border:1px solid #2dd4bf66;color:var(--hi)}.badge.off{border-color:#fbbf2466;color:#fbbf24}
+@media(max-width:1000px){#homegrid{grid-template-columns:1fr}}
+@media(max-width:700px){nav{flex-direction:row}#foot{display:none}}
 </style>
-<nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>RustCCTVWatch</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 12-8 12 0M16 4a4 4 0 010 7M18 15c3 1 4 3 4 6"/></svg>Pengguna</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button><button id="out" title="Keluar">⏻ Keluar</button></nav>
-<main><p id="msg" role="status"></p>
+<nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>RustCCTVWatch</b><button data-v="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z"/></svg>Ringkasan</button><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="users"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-8 12-8 12 0M16 4a4 4 0 010 7M18 15c3 1 4 3 4 6"/></svg>Pengguna</button><button data-v="disk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v6H4zM4 13h16v6H4zM8 8h.1M8 16h.1"/></svg>Penyimpanan</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button><div id="foot"><span id="ftext">Memuat…</span><div class="meter"><i id="fbar"></i></div></div><button id="out" title="Keluar">⏻ Keluar</button></nav>
+<main><header><div><h2 id="title">Ringkasan Sistem</h2><small>RustCCTVWatch · NVR lokal</small></div><span id="who"></span></header><p id="msg" role="status"></p>
+<section id="home" hidden><div id="kpi"></div><div id="homegrid"><div class="panel"><div class="ph">Pratinjau langsung<button id="golive">Buka video penuh →</button></div><div id="preview"></div></div><div class="panel"><div class="ph">Log kejadian</div><div id="log"></div></div></div></section>
+<section id="disk" hidden><div class="panel"><div class="ph">Penyimpanan rekaman</div><h3 id="dtext"></h3><div class="meter big"><i id="dbar"></i></div><p id="dnote"></p></div></section>
 <section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="0" selected>Otomatis</option><option value="1">1 kolom</option><option value="2">2 kolom</option><option value="3">3 kolom</option><option value="f">1 besar + kecil</option></select></div><div id="stage"><aside id="cams"><b>Kamera</b><div id="camside"></div></aside><div class="left"><div id="grid"></div><div class="row tlhead">Timeline hari ini <select id="zoom" aria-label="Zoom timeline"><option value="1">24 jam</option><option value="4">6 jam</option><option value="12">2 jam</option></select></div><div id="strip"></div></div><aside><b>Kejadian terbaru</b><div id="events"></div><b>Gerakan per jam</b><div id="chart"></div></aside></div></section>
 <section id="rec" hidden>
 <div class="row panel"><select id="camf" aria-label="Kamera"></select><button id="prevd" aria-label="Hari sebelumnya">‹</button><input id="day" type="date" aria-label="Tanggal"><button id="nextd" aria-label="Hari berikutnya">›</button><button id="nowd">Hari ini</button></div>
@@ -76,7 +94,7 @@ body.viewer [data-v=kam],body.viewer [data-v=set],body.viewer [data-v=users],bod
 <section id="foto" hidden><div class="row">Tanggal <input id="fday" type="date"> <button id="fall">Semua tanggal</button></div><div id="photos"></div></section>
 <section id="kam" hidden><div class="row">Subnet <input id="net" placeholder="192.168.1" size="14"><button id="scan">Cari kamera otomatis</button><select id="found"></select></div>
 <div class="row"><input id="name" placeholder="Nama kamera"><input id="address" size="40" placeholder="http://IP/onvif/device_service"><input id="user" placeholder="User ONVIF"><input id="pass" type="password" placeholder="Password"><button id="add">Tambah kamera</button></div>
-<div id="list"></div></section>
+<div class="row"><input id="q" type="search" placeholder="Cari nama kamera…"></div><div class="panel"><div class="ph">Daftar kamera</div><div id="list"></div></div></section>
 <section id="denah" hidden><div class="row">Gambar denah <input id="planfile" type="file" accept="image/*"> Letakkan <select id="pinsel"></select> lalu klik pada denah</div><div id="plan"><img id="planimg" alt="Denah"></div></section>
 <section id="users" hidden><div class="row panel"><input id="uname" placeholder="Nama user" autocomplete="off"><input id="upass" type="password" placeholder="Password (min. 8)" autocomplete="new-password"><select id="urole" aria-label="Peran"><option value="0">Viewer (hanya lihat)</option><option value="1">Admin</option></select><button id="uadd">Simpan pengguna</button></div>
 <p>Memakai nama yang sudah ada akan mengganti password dan perannya.</p><div id="ulist"></div></section>
@@ -95,7 +113,8 @@ async function api(path,method='GET',body){
 }
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
 const label=c=>c.name+(c.night==null?' (menunggu video)':c.night?' (IR / malam)':' (siang)');
-function show(v){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==v);
+const titles={home:'Ringkasan Sistem',live:'Video Langsung',rec:'Rekaman dan Timeline',foto:'Foto dan Kejadian',kam:'Manajemen Kamera',denah:'Denah',users:'Pengguna',disk:'Penyimpanan',set:'Pengaturan'};
+function show(v){$('title').textContent=titles[v];if(v==='home'||v==='disk'||v==='kam')setTimeout(dash,100);document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==v);
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));say('');
   if(v==='rec')files(); if(v==='foto')photos()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
@@ -276,8 +295,8 @@ async function watch(){const list=(await api('photos')).filter(n=>n.includes('_g
   events(list);chart(list);seen=new Set(list)}
 watch();setInterval(watch,5000);
 // Ruang kontrol: jam, geser dan zoom timeline
-const tick=el('span','',$('stats').parentNode);tick.id='clock';
-const bar=el('div','',$('live'));bar.className='row';$('live').prepend(bar);bar.append($('stats'),tick);
+const tick=el('span','',$('who'));tick.id='clock';const role=el('strong','',$('who'));
+const bar=el('div','',$('live'));bar.className='row';$('live').prepend(bar);bar.append($('stats'));
 setInterval(()=>{tick.textContent=new Date().toLocaleTimeString('id-ID');},1000);setInterval(thumbs,5000);
 let drag=null,dragged=false;const st=$('strip');
 st.onpointerdown=e=>{drag={x:e.clientX,left:st.scrollLeft};dragged=false};
@@ -285,7 +304,23 @@ window.onpointerup=()=>drag=null;
 st.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>4)dragged=true;if(dragged)st.scrollLeft=drag.left-dx};
 st.addEventListener('click',e=>{if(dragged)e.stopPropagation()},true);
 st.onwheel=e=>{e.preventDefault();const z=$('zoom');z.selectedIndex=Math.max(0,Math.min(z.options.length-1,z.selectedIndex+(e.deltaY<0?1:-1)));zoom()};
-document.body.classList.add('mini');
+// Ringkasan, penyimpanan, status kamera
+const online=id=>!!document.querySelector(`#grid figure[data-cam="${id}"] .dot.on`);
+async function dash(){const shots=(await api('photos')).filter(n=>n.includes('_gerak_')),sys=await api('system'),day=today().replaceAll('-','');
+  const up=cams.filter(c=>online(c.id)).length,used=sys.total_gb-sys.free_gb,pct=sys.total_gb?Math.round(used/sys.total_gb*100):0;
+  $('kpi').replaceChildren();[['Total kamera',cams.length],['Online dan merekam',up],['Offline',cams.length-up],['Gerakan hari ini',shots.filter(n=>n.startsWith(day)).length],['Disk terpakai',pct+'%']]
+    .forEach(([t,v])=>{const d=el('div',t,$('kpi'));el('strong',v,d);if(t==='Offline'&&v)d.className='warn'});
+  $('ftext').textContent=`${up}/${cams.length} online · disk ${pct}%`;$('fbar').style.width=$('dbar').style.width=pct+'%';
+  $('dtext').textContent=`${used} GB terpakai dari ${sys.total_gb} GB (sisa ${sys.free_gb} GB)`;
+  $('dnote').textContent=set.max_gb?`Batas rekaman: ${set.max_gb} GB. File terlama dihapus otomatis. Ubah di Pengaturan.`:'';
+  $('preview').replaceChildren();figs().slice(0,4).forEach((f,i)=>{const v=f.querySelector('video'),g=el('figure','',$('preview')),cv=el('canvas','',g);el('figcaption',cams[i]?.name||'',g);
+    if(v&&v.videoWidth){cv.width=480;cv.height=270;cv.getContext('2d').drawImage(v,0,0,480,270)}});
+  $('log').replaceChildren();if(!shots.length)el('p','Belum ada kejadian.',$('log'));
+  shots.slice(0,12).forEach(n=>{const c=cams.find(c=>n.includes(c.id));if(!c)return;el('button',`Gerakan · ${c.name} · ${clock(secs(n))}`,$('log')).onclick=()=>jump(n,c)});
+  $('list').querySelectorAll('.row').forEach((r,i)=>{if(!cams[i])return;let b=r.querySelector('.badge');if(!b){b=el('span','',r);b.className='badge'}
+    const on=online(cams[i].id);b.textContent=on?'Online':'Offline';b.classList.toggle('off',!on)})}
+$('golive').onclick=()=>show('live');$('q').oninput=()=>$('list').querySelectorAll('.row').forEach((r,i)=>r.style.display=cams[i]?.name.toLowerCase().includes($('q').value.toLowerCase())?'':'none');
+setInterval(dash,10000);setTimeout(dash,4000);
 $('cols').addEventListener('change',()=>{const s=document.querySelector('#grid figure.sel');select(s?s.dataset.cam:cams[0]?.id)});
 async function users(){const list=await api('users');$('ulist').replaceChildren();
   if(!list.length)el('p','Belum ada pengguna tambahan.',$('ulist'));
@@ -296,5 +331,5 @@ document.querySelector('[data-v=users]').addEventListener('click',users);
 $('uadd').onclick=async()=>{await api('users','POST',{name:$('uname').value,pass:$('upass').value,admin:$('urole').value==='1'});
   $('uname').value=$('upass').value='';say('Pengguna disimpan');users()};
 $('out').onclick=async()=>{await api('logout','POST');location.href='/login.html'};
-api('me').then(m=>{show('live');load();if(m.role==='admin')loadSet();else{document.body.classList.add('viewer');set={armed:m.armed};armText()}});
+api('me').then(m=>{role.textContent=m.role==='admin'?'Admin':'Viewer';show('home');load();if(m.role==='admin')loadSet();else{document.body.classList.add('viewer');set={armed:m.armed};armText()}});
 </script></html>
