@@ -63,10 +63,10 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.
 $('cols').onchange=e=>$('grid').style.setProperty('--cols',e.target.value);
 async function load(){
   cams=await api('cameras');players.forEach(h=>h.destroy());players=[];
-  ['grid','which','list'].forEach(i=>$(i).replaceChildren());
+  ['grid','list'].forEach(i=>$(i).replaceChildren());
   if(!cams.length)el('p','Belum ada kamera. Tambahkan di menu Kamera.',$('grid'));
   cams.forEach(c=>{
-    el('option',c.name,$('which')).value=c.id;
+
     const f=el('figure','',$('grid')), v=el('video','',f), cap=el('figcaption','',f);
     el('span',label(c),cap).dataset.id=c.id;v.muted=v.autoplay=v.playsInline=true;
     v.ondblclick=()=>v.requestFullscreen();
