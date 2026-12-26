@@ -477,10 +477,80 @@ async fn recordings(State(app): S, Path(id): Path<String>) -> Api {
     Ok(Json(json!(names)))
 }
 
-async fn auth(State(expect): State<Arc<String>>, req: Request, next: Next) -> Response {
-    let ok = req.headers().get(header::AUTHORIZATION).is_some_and(|v| v.as_bytes() == expect.as_bytes());
-    if ok { return next.run(req).await; }
+type Guard = Arc<(String, std::sync::Mutex<HashMap<std::net::IpAddr, (u32, std::time::Instant)>>)>;
+
+/// Basic auth; 10 password salah dalam 5 menit akan memblokir IP tersebut.
+async fn auth(State(g): State<Guard>, axum::extract::ConnectInfo(addr): axum::extract::ConnectInfo<std::net::SocketAddr>, req: Request, next: Next) -> Response {
+    let ip = addr.ip();
+    let given = req.headers().get(header::AUTHORIZATION).map(|v| v.as_bytes() == g.0.as_bytes());
+    {
+        let mut fails = g.1.lock().unwrap();
+        fails.retain(|_, f| f.1.elapsed().as_secs() < 300);
+        if fails.get(&ip).is_some_and(|f| f.0 >= 10) {
+            return (StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Tunggu 5 menit.").into_response();
+        }
+        if given == Some(false) {
+            let f = fails.entry(ip).or_insert((0, std::time::Instant::now()));
+            f.0 += 1;
+            eprintln!("Login gagal dari {ip}");
+        }
+    }
+    if given == Some(true) { return next.run(req).await; }
     (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"RustCCTVWatch\"")]).into_response()
+}
+
+async fn notify(app: &App, text: String) {
+    eprintln!("{text}");
+    let s = app.settings.lock().await.clone();
+    if s.token.is_empty() { return; }
+    let res = reqwest::Client::new().post(format!("https://api.telegram.org/bot{}/sendMessage", s.token))
+        .timeout(Duration::from_secs(20)).form(&[("chat_id", s.chat.as_str()), ("text", text.as_str())]).send().await;
+    if let Err(e) = res { eprintln!("Telegram gagal: {}", e.without_url()); }
+}
+
+/// (sisa, total) dalam KB untuk folder data.
+async fn disk(data: &std::path::Path) -> Option<(u64, u64)> {
+    let out = Command::new("df").arg("-Pk").arg(data).output().await.ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let col: Vec<&str> = text.lines().nth(1)?.split_whitespace().collect();
+    Some((col.get(3)?.parse().ok()?, col.get(1)?.parse().ok()?))
+}
+
+async fn system(State(app): S) -> Api {
+    let (free, total) = disk(&app.data).await.ok_or_else(|| bad("Info disk tidak tersedia"))?;
+    Ok(Json(json!({"free_gb": free >> 20, "total_gb": total >> 20})))
+}
+
+/// Peringatan kamera offline dan disk hampir penuh.
+async fn health(app: Arc<App>) {
+    let mut state: HashMap<String, (u32, bool)> = HashMap::new();
+    let mut disk_low = false;
+    loop {
+        sleep(Duration::from_secs(20)).await;
+        let cams = app.cams.lock().await.clone();
+        for c in cams {
+            let fresh = fs::metadata(app.data.join("live").join(&c.id).join("index.m3u8")).await
+                .and_then(|m| m.modified()).ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|a| a.as_secs() < 30);
+            let st = state.entry(c.id.clone()).or_default();
+            if fresh {
+                if st.1 { notify(&app, format!("Kamera {} kembali online", c.name)).await; }
+                *st = (0, false);
+            } else {
+                st.0 += 1;
+                if st.0 >= 3 && !st.1 {
+                    st.1 = true;
+                    notify(&app, format!("PERINGATAN: kamera {} offline", c.name)).await;
+                }
+            }
+        }
+        if let Some((free, total)) = disk(&app.data).await {
+            let low = free < 5 << 20 || free < total / 20;
+            if low && !disk_low { notify(&app, format!("PERINGATAN: disk hampir penuh, sisa {} GB", free >> 20)).await; }
+            disk_low = low;
+        }
+    }
 }
 
 #[tokio::main]
@@ -488,7 +558,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
     let password = env("NVR_PASSWORD", "");
     if password.is_empty() { return Err("Set NVR_PASSWORD dulu".into()); }
-    let expect = Arc::new(format!("Basic {}", B64.encode(format!("admin:{password}"))));
+    let expect = format!("Basic {}", B64.encode(format!("admin:{password}")));
     let data = PathBuf::from(env("DATA_DIR", "/data"));
     fs::create_dir_all(data.join("rec")).await?;
     fs::create_dir_all(data.join("live")).await?;
@@ -506,6 +576,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(housekeeping(app.clone(), env("RETENTION_DAYS", "7").parse()?));
 
     tokio::spawn(motion(app.clone()));
+    tokio::spawn(health(app.clone()));
     tokio::spawn(follow_manager(app.clone()));
 
     let router = Router::new()
@@ -518,16 +589,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/cameras/:id/recordings", get(recordings))
         .route("/api/cameras/:id/snapshot", post(snapshot))
         .route("/api/photos", get(photos))
+        .route("/api/system", get(system))
         .route("/api/cameras/:id/home", post(set_home))
         .nest_service("/photo", ServeDir::new(data.join("photos")))
         .nest_service("/live", ServeDir::new(data.join("live")))
         .nest_service("/rec", ServeDir::new(data.join("rec")))
         .fallback_service(ServeDir::new("static"))
-        .layer(middleware::from_fn_with_state(expect, auth))
+        .layer(middleware::from_fn_with_state(Guard::new((expect, Default::default())), auth))
         .with_state(app);
     let port = env("PORT", "8095");
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
     println!("RustCCTVWatch di port {port}");
-    axum::serve(listener, router).await?;
+    axum::serve(listener, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
     Ok(())
 }

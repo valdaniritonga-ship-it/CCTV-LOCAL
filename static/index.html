@@ -48,10 +48,24 @@ nav b{font-size:19px}.panel{background:var(--side);border:1px solid var(--line);
 .clip{display:flex;gap:4px;margin-top:4px}.clip button{flex:1;margin:0!important}.clip a{padding:4px 9px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none}
 .clip.sel button{border-color:var(--hi);color:var(--hi)}
 @media(max-width:700px){#recgrid{display:block}}
+:root{--bg:#04070a;--side:#0a1014;--line:#17282d;--ink:#d7e6e6;--hi:#2dd4bf}
+body{background:var(--bg);font-family:"Segoe UI",Roboto,sans-serif}button,select,input,figure,aside,.panel,#stats div{border-radius:4px}
+nav b{color:var(--hi)}nav button[aria-current=true]{background:#2dd4bf1a;box-shadow:inset 3px 0 var(--hi)}
+#stats div{text-transform:uppercase;font-size:11px;letter-spacing:.08em}#clock{margin-left:auto;font:600 18px Consolas,monospace;color:var(--hi)}
+#stage{grid-template-columns:170px minmax(0,1fr) 220px}#grid{gap:2px}figure{box-shadow:none;border-color:var(--line)}figure.sel{border-color:var(--hi)}
+#grid.focus{grid-template-columns:repeat(3,minmax(0,1fr))}#grid.focus figure.sel{grid-column:span 2;grid-row:span 2;order:-1!important}
+.cam{display:block;width:100%;padding:3px;margin-top:6px;text-align:left;font-size:11px;cursor:grab}.cam canvas{width:100%;aspect-ratio:16/9;background:#000;display:block}
+.joy{position:absolute;right:10px;bottom:52px;width:88px;height:88px;border-radius:50%;background:#0008;border:2px solid #2dd4bf88;touch-action:none;cursor:grab}
+.joy i{position:absolute;left:28px;top:28px;width:28px;height:28px;border-radius:50%;background:var(--hi);pointer-events:none}
+#strip{cursor:grab;touch-action:pan-y;user-select:none}#strip .bar{height:44px;background:#071013}#strip .bar button{background:#14665e;top:12px}
+#strip .bar i{height:12px}.nowline{position:absolute;top:0;bottom:0;width:2px;background:#ff5d68;pointer-events:none}
+#chart{display:flex;align-items:flex-end;gap:2px;height:70px;margin-top:6px}#chart span{flex:1;background:var(--hi);min-height:2px}
+body.wall #cams{display:none}
+@media(max-width:1000px){#stage{display:block}#cams{display:none}}
 </style>
 <nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>RustCCTVWatch</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
 <main><p id="msg" role="status"></p>
-<section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="0" selected>Otomatis</option><option value="1">1 kolom</option><option value="2">2 kolom</option><option value="3">3 kolom</option></select></div><div id="stage"><div class="left"><div id="grid"></div><div class="row tlhead">Timeline hari ini <select id="zoom" aria-label="Zoom timeline"><option value="1">24 jam</option><option value="4">6 jam</option><option value="12">2 jam</option></select></div><div id="strip"></div></div><aside><b>Kejadian terbaru</b><div id="events"></div></aside></div></section>
+<section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="0" selected>Otomatis</option><option value="1">1 kolom</option><option value="2">2 kolom</option><option value="3">3 kolom</option><option value="f">1 besar + kecil</option></select></div><div id="stage"><aside id="cams"><b>Kamera</b><div id="camside"></div></aside><div class="left"><div id="grid"></div><div class="row tlhead">Timeline hari ini <select id="zoom" aria-label="Zoom timeline"><option value="1">24 jam</option><option value="4">6 jam</option><option value="12">2 jam</option></select></div><div id="strip"></div></div><aside><b>Kejadian terbaru</b><div id="events"></div><b>Gerakan per jam</b><div id="chart"></div></aside></div></section>
 <section id="rec" hidden>
 <div class="row panel"><select id="camf" aria-label="Kamera"></select><button id="prevd" aria-label="Hari sebelumnya">‹</button><input id="day" type="date" aria-label="Tanggal"><button id="nextd" aria-label="Hari berikutnya">›</button><button id="nowd">Hari ini</button></div>
 <div id="recgrid"><div><video id="player" controls></video>
@@ -67,7 +81,7 @@ nav b{font-size:19px}.panel{background:var(--side);border:1px solid var(--line);
 <div class="row">Batas penyimpanan (GB) <input id="max_gb" type="number" min="0"></div>
 <div class="row"><input id="token" type="password" size="40" placeholder="Token bot Telegram"><input id="chat" placeholder="Chat ID"></div>
 <button id="saveset">Simpan pengaturan</button></section></main><video id="peek" muted preload="metadata" hidden></video><div id="toasts" aria-live="polite"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"></script>
+<script src="/hls.min.js"></script><script>window.Hls||document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js"><\/script>')</script>
 <script>
 const $=id=>document.getElementById(id), say=t=>$('msg').textContent=t;
 let cams=[], players=[];
@@ -121,11 +135,36 @@ async function load(){
   });
   const ic={'Ambil foto':'📷','Layar penuh':'⛶','IR otomatis':'A','Siang':'☀','Malam':'☾','Zoom +':'＋','Zoom −':'－'};
   $('grid').querySelectorAll('figcaption button').forEach(b=>{const t=b.textContent;b.title=t;b.setAttribute('aria-label',t);b.textContent=ic[t]||t});
-  setCols();strip();
+  setCols();deck();strip();
 }
 function noptz(){return JSON.parse(localStorage.noptz||'[]')}
-function setCols(){$('grid').style.setProperty('--cols',+$('cols').value||Math.ceil(Math.sqrt(cams.length||1)))}
-async function strip(){await files($('strip'),today());zoom()}
+function setCols(){const v=$('cols').value;$('grid').classList.toggle('focus',v==='f'&&cams.length>1);$('grid').style.setProperty('--cols',+v||Math.ceil(Math.sqrt(cams.length||1)))}
+const order=()=>JSON.parse(localStorage.order||'[]');
+function select(id){figs().forEach(f=>{const on=f.dataset.cam===id;f.classList.toggle('sel',on);f.style.display=$('cols').value==='1'&&!on?'none':''})}
+function deck(){$('camside').replaceChildren();const rank=c=>(order().indexOf(c.id)+1)||99;
+  figs().forEach((f,i)=>{const c=cams[i];if(!c)return;f.dataset.cam=c.id;f.style.order=rank(c);
+    const arrows=[...f.querySelectorAll('figcaption button')].filter(b=>'←→↑↓'.includes(b.title));if(!arrows.length)return;
+    arrows.forEach(b=>b.hidden=true);joystick(c.id,f)});
+  [...cams].sort((a,b)=>rank(a)-rank(b)).forEach(c=>{const b=el('button','',$('camside'));b.className='cam';b.draggable=true;b.dataset.cam=c.id;
+    el('canvas','',b);el('span',c.name,b);b.onclick=()=>select(c.id);
+    b.ondragstart=e=>e.dataTransfer.setData('text',c.id);b.ondragover=e=>e.preventDefault();
+    b.ondrop=e=>{e.preventDefault();const from=e.dataTransfer.getData('text'),ids=[...cams].sort((a,b)=>rank(a)-rank(b)).map(x=>x.id);
+      if(!ids.includes(from))return;ids.splice(ids.indexOf(from),1);ids.splice(ids.indexOf(c.id),0,from);localStorage.order=JSON.stringify(ids);deck2()}});
+  if(cams[0])select(cams[0].id);setTimeout(thumbs,3000)}
+function deck2(){document.querySelectorAll('.joy').forEach(j=>j.remove());deck()}
+function joystick(id,f){const j=el('div','',f);j.className='joy';j.title='Geser untuk menggerakkan kamera';const k=el('i','',j);let on=false,last=0;
+  const go=(x,y)=>api(`cameras/${id}/ptz`,'POST',{x,y,z:0});
+  const move=e=>{const r=j.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*2-1,y=1-(e.clientY-r.top)/r.height*2;
+    const m=Math.max(1,Math.hypot(x,y));x/=m;y/=m;k.style.translate=`${x*28}px ${-y*28}px`;
+    if(Date.now()-last>300){last=Date.now();go(x*.6,y*.6)}};
+  j.onpointerdown=e=>{on=true;j.setPointerCapture(e.pointerId);move(e)};j.onpointermove=e=>{if(on)move(e)};
+  j.onpointerup=j.onpointercancel=()=>{on=false;k.style.translate='';go(0,0);setTimeout(()=>go(0,0),400)}}
+function thumbs(){figs().forEach(f=>{const v=f.querySelector('video'),cv=$('camside').querySelector(`[data-cam="${f.dataset.cam}"] canvas`);
+  if(!v||!cv||!v.videoWidth)return;cv.width=160;cv.height=90;cv.getContext('2d').drawImage(v,0,0,160,90)})}
+function chart(list){const day=today().replaceAll('-',''),h=Array(24).fill(0);list.forEach(n=>{if(n.startsWith(day))h[+n.slice(9,11)]++});
+  const max=Math.max(1,...h);$('chart').replaceChildren();h.forEach((v,i)=>{const b=el('span','',$('chart'));b.style.height=v/max*100+'%';b.title=`${i}:00, ${v} gerakan`})}
+async function strip(){await files($('strip'),today());const d=new Date(),at=(d.getHours()*3600+d.getMinutes()*60)/864;
+  $('strip').querySelectorAll('.bar').forEach(b=>el('div','',b).style.left=at+'%');$('strip').querySelectorAll('.bar div').forEach(x=>x.className='nowline');zoom()}
 function zoom(){const z=+$('zoom').value;$('strip').querySelectorAll('.bar,.scale').forEach(x=>x.style.width=z*100+'%');
   $('strip').scrollLeft=$('strip').scrollWidth*((Date.now()/1000-new Date().getTimezoneOffset()*60)%86400/86400)-$('strip').clientWidth*.8}
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -180,7 +219,8 @@ const armText=()=>{$('arm').textContent=set.armed?'Deteksi aktif':'Deteksi mati'
 async function stats(){const day=today().replaceAll('-',''), shots=await api('photos'), list=await api('cameras');
   $('stats').replaceChildren();[['Kamera',list.length],['Video aktif',list.filter(c=>c.night!=null).length],
   ['Gerakan hari ini',shots.filter(n=>n.startsWith(day)&&n.includes('_gerak_')).length],['Status',set.armed?'Arm':'Disarm']]
-  .forEach(([t,v])=>{const d=el('div',t,$('stats'));el('strong',v,d)})}
+  .forEach(([t,v])=>{const d=el('div',t,$('stats'));el('strong',v,d)});
+  const sys=await api('system'), d=el('div','Disk sisa',$('stats'));el('strong',`${sys.free_gb} / ${sys.total_gb} GB`,d)}
 setInterval(stats,30000);
 $('net').value=localStorage.net||(/^(192\.168|10)\./.test(location.hostname)?location.hostname.split('.').slice(0,3).join('.'):'');
 async function loadSet(){set=await api('settings');['from','to','max_gb','chat'].forEach(k=>$(k).value=set[k]);
@@ -229,7 +269,19 @@ async function watch(){const list=(await api('photos')).filter(n=>n.includes('_g
     const card=el('figure','',$('toasts'));el('img','',card).src='/photo/'+n;el('figcaption','Gerakan di '+name,card);setTimeout(()=>card.remove(),8000);
     if(window.Notification&&Notification.permission==='granted')new Notification('Gerakan di '+name,{icon:'/photo/'+n});
     const pin=document.querySelector(`[data-pin="${id}"]`);if(pin){pin.classList.add('alarm');setTimeout(()=>pin.classList.remove('alarm'),10000)}});
-  events(list);seen=new Set(list)}
+  events(list);chart(list);seen=new Set(list)}
 watch();setInterval(watch,5000);
+// Ruang kontrol: jam, geser dan zoom timeline
+const tick=el('span','',$('stats').parentNode);tick.id='clock';
+const bar=el('div','',$('live'));bar.className='row';$('live').prepend(bar);bar.append($('stats'),tick);
+setInterval(()=>{tick.textContent=new Date().toLocaleTimeString('id-ID');},1000);setInterval(thumbs,5000);
+let drag=null,dragged=false;const st=$('strip');
+st.onpointerdown=e=>{drag={x:e.clientX,left:st.scrollLeft};dragged=false};
+window.onpointerup=()=>drag=null;
+st.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>4)dragged=true;if(dragged)st.scrollLeft=drag.left-dx};
+st.addEventListener('click',e=>{if(dragged)e.stopPropagation()},true);
+st.onwheel=e=>{e.preventDefault();const z=$('zoom');z.selectedIndex=Math.max(0,Math.min(z.options.length-1,z.selectedIndex+(e.deltaY<0?1:-1)));zoom()};
+document.body.classList.add('mini');
+$('cols').addEventListener('change',()=>{const s=document.querySelector('#grid figure.sel');select(s?s.dataset.cam:cams[0]?.id)});
 show('live');load();loadSet();
 </script></html>

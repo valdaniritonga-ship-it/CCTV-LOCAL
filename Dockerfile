@@ -9,5 +9,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
 WORKDIR /app
 COPY --from=build /src/target/release/penjaga /usr/local/bin/penjaga
 COPY static ./static
+ADD https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js /app/static/hls.min.js
 ADD https://github.com/atomashpolskiy/rustface/raw/master/model/seeta_fd_frontal_v1.0.bin /app/face.bin
 CMD ["penjaga"]
