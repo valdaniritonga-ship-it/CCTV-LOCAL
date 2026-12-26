@@ -23,3 +23,9 @@ jobs:
           context: .
           push: true
           tags: ${{ steps.img.outputs.name }}
+                - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          tags: ${{ steps.img.outputs.name }}
