@@ -25,17 +25,27 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 figure{border-radius:14px;box-shadow:0 8px 24px #0006}figcaption [data-id]{font-weight:600}
 @media(max-width:700px){nav{position:static;width:auto;height:auto}#arm{margin:0}}
 figure{position:relative}
-#grid figcaption .row{position:absolute;left:0;right:0;top:0;padding:8px;background:linear-gradient(#000c,#0000);opacity:0;transition:.2s}
-#grid figure:hover .row,#grid figure:focus-within .row{opacity:1}@media(hover:none){#grid figcaption .row{opacity:1}}
 body.wall nav,body.wall #stats,body.wall #msg{display:none}body.wall main{padding:4px}body.wall #live>.row{opacity:.15}body.wall #live>.row:hover{opacity:1}
 #peek{position:fixed;width:240px;pointer-events:none;border:2px solid var(--hi);z-index:5}#peek[hidden]{display:none}
 #toasts{position:fixed;right:12px;bottom:12px;width:260px;z-index:6}#toasts figure{margin-top:8px;border-color:var(--hi)}
 #plan{position:relative;max-width:1000px;cursor:crosshair}#plan span{position:absolute;translate:-50% -50%;background:var(--side);border:2px solid #58c08a;border-radius:20px;padding:4px 10px;pointer-events:none;white-space:nowrap}
 #plan span.alarm{border-color:#e06c75;background:#e06c75;animation:blink .7s infinite alternate}@keyframes blink{to{opacity:.35}}
+main{padding:8px}#stats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}#stats div{padding:2px 12px;border-radius:20px}#stats strong{display:inline;font-size:14px;margin-left:6px}
+#msg{margin:0}.row{margin-bottom:6px}#stage{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px}
+#grid video{max-height:calc(100vh - 290px);object-fit:contain}#grid figcaption{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between}
+#grid figcaption .row{margin:0;gap:4px}#grid figcaption button{padding:2px 8px;min-width:32px}
+.dot::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#e06c75;margin-right:6px}
+.dot.on::before{background:#58c08a}.dot.on::after{content:"● REC";color:#ff6b75;font-size:11px;margin-left:8px}
+aside{background:var(--side);border-radius:12px;padding:8px;max-height:calc(100vh - 110px);overflow:auto}aside button{display:block;width:100%;padding:4px;margin-top:6px;text-align:left;font-size:12px}
+#strip{overflow-x:auto}#strip .bar{margin-bottom:4px;height:26px}
+body.mini nav{width:60px}body.mini nav b{display:none}body.mini nav button{font-size:0;justify-content:center}body.mini #mini{font-size:18px}
+body.wall aside,body.wall .tlhead,body.wall #strip{display:none}body.wall #stage{display:block}body.wall #grid video{max-height:calc(100vh - 90px)}
+@media(max-width:700px){#stage{display:block}body{padding-bottom:64px}nav,body.mini nav{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:auto;display:flex;overflow-x:auto;padding:4px;z-index:4}
+nav b,#mini{display:none}nav button{font-size:0;width:auto;flex:1;justify-content:center}#arm{font-size:11px;margin:0}}
 </style>
-<nav><b>Penjaga</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
+<nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>Penjaga</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
 <main><p id="msg" role="status"></p>
-<section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="1">1 kolom</option><option value="2" selected>2 kolom</option><option value="3">3 kolom</option></select></div><div id="grid"></div></section>
+<section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="0" selected>Otomatis</option><option value="1">1 kolom</option><option value="2">2 kolom</option><option value="3">3 kolom</option></select></div><div id="stage"><div class="left"><div id="grid"></div><div class="row tlhead">Timeline hari ini <select id="zoom" aria-label="Zoom timeline"><option value="1">24 jam</option><option value="4">6 jam</option><option value="12">2 jam</option></select></div><div id="strip"></div></div><aside><b>Kejadian terbaru</b><div id="events"></div></aside></div></section>
 <section id="rec" hidden><div class="row">Tanggal <input id="day" type="date"></div><div id="lines"></div><p id="now">Klik blok di timeline untuk memutar.</p><video id="player" controls></video></section>
 <section id="foto" hidden><div class="row">Tanggal <input id="fday" type="date"> <button id="fall">Semua tanggal</button></div><div id="photos"></div></section>
 <section id="kam" hidden><div class="row">Subnet <input id="net" placeholder="192.168.1" size="14"><button id="scan">Cari kamera otomatis</button><select id="found"></select></div>
@@ -60,7 +70,7 @@ function show(v){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!=
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));say('');
   if(v==='rec')files(); if(v==='foto')photos()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
-$('cols').onchange=e=>$('grid').style.setProperty('--cols',e.target.value);
+$('cols').onchange=()=>setCols();
 async function load(){
   cams=await api('cameras');players.forEach(h=>h.destroy());players=[];
   ['grid','list'].forEach(i=>$(i).replaceChildren());
@@ -68,7 +78,7 @@ async function load(){
   cams.forEach(c=>{
 
     const f=el('figure','',$('grid')), v=el('video','',f), cap=el('figcaption','',f);
-    el('span',label(c),cap).dataset.id=c.id;v.muted=v.autoplay=v.playsInline=true;
+    const nm=el('span',label(c),cap);nm.dataset.id=c.id;nm.className='dot';v.onplaying=()=>nm.classList.add('on');v.muted=v.autoplay=v.playsInline=true;
     v.ondblclick=()=>v.requestFullscreen();
     const src=`/live/${c.id}/index.m3u8`;
     if(window.Hls&&Hls.isSupported()){const h=new Hls();players.push(h);h.loadSource(src);h.attachMedia(v);
@@ -78,7 +88,7 @@ async function load(){
     el('button','Layar penuh',bar).onclick=()=>v.requestFullscreen();
     [['IR otomatis','AUTO'],['Siang','ON'],['Malam','OFF']].forEach(([t,mode])=>
       el('button',t,bar).onclick=()=>api(`cameras/${c.id}/ir`,'POST',{mode}).then(()=>say('Mode IR diubah')));
-    if(c.ptz)[['←',-.5,0,0],['→',.5,0,0],['↑',0,.5,0],['↓',0,-.5,0],['Zoom +',0,0,.5],['Zoom −',0,0,-.5]].forEach(([t,x,y,z])=>{
+    if(c.ptz&&!noptz().includes(c.id))[['←',-.5,0,0],['→',.5,0,0],['↑',0,.5,0],['↓',0,-.5,0],['Zoom +',0,0,.5],['Zoom −',0,0,-.5]].forEach(([t,x,y,z])=>{
       const b=el('button',t,bar), go=(x,y,z)=>api(`cameras/${c.id}/ptz`,'POST',{x,y,z});
       b.onpointerdown=()=>go(x,y,z);b.onpointerup=b.onpointercancel=()=>go(0,0,0)});
     const row=el('div',c.name+' ',$('list'));row.className='row';
@@ -88,19 +98,28 @@ async function load(){
     const sens=el('input','',el('label',' Sensitivitas ',d));sens.type='range';sens.min=1;sens.max=10;sens.value=c.det.sens;
     el('div','Masker: centang kotak yang diabaikan (hanya untuk deteksi)',d);
     const boxes=[];for(let y=0;y<3;y++){const line=el('div','',d);for(let x=0;x<3;x++){const b=el('input','',line);b.type='checkbox';b.checked=!!(c.det.mask&(1<<(y*3+x)));boxes.push(b)}}
-    el('button','Simpan kamera',d).onclick=async()=>{const mask=boxes.reduce((m,b,i)=>b.checked?m|(1<<i):m,0);
+    const hide=el('input','',el('label','Sembunyikan tombol PTZ (browser ini) ',d));hide.type='checkbox';hide.checked=noptz().includes(c.id);
+    el('button','Simpan kamera',d).onclick=async()=>{localStorage.noptz=JSON.stringify(noptz().filter(i=>i!==c.id).concat(hide.checked?[c.id]:[]));const mask=boxes.reduce((m,b,i)=>b.checked?m|(1<<i):m,0);
       await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask}});await load();say('Tersimpan')};
     const del=el('button','Hapus',row);del.onclick=async()=>{if(del.textContent==='Hapus'){del.textContent='Klik lagi untuk hapus';return}
       await api('cameras/'+c.id,'DELETE');load()};
   });
+  const ic={'Ambil foto':'📷','Layar penuh':'⛶','IR otomatis':'A','Siang':'☀','Malam':'☾','Zoom +':'＋','Zoom −':'－'};
+  $('grid').querySelectorAll('figcaption button').forEach(b=>{const t=b.textContent;b.title=t;b.setAttribute('aria-label',t);b.textContent=ic[t]||t});
+  setCols();strip();
 }
+function noptz(){return JSON.parse(localStorage.noptz||'[]')}
+function setCols(){$('grid').style.setProperty('--cols',+$('cols').value||Math.ceil(Math.sqrt(cams.length||1)))}
+async function strip(){await files($('strip'),today());zoom()}
+function zoom(){const z=+$('zoom').value;$('strip').querySelectorAll('.bar,.scale').forEach(x=>x.style.width=z*100+'%');
+  $('strip').scrollLeft=$('strip').scrollWidth*((Date.now()/1000-new Date().getTimezoneOffset()*60)%86400/86400)-$('strip').clientWidth*.8}
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const secs=n=>+n.slice(9,11)*3600+ +n.slice(11,13)*60+ +n.slice(13,15);
 const clock=t=>[t/3600,t/60%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
-function play(id,list,i,title){const p=$('player');p.src=`/rec/${id}/${list[i]}`;p.play();
+function play(id,list,i,title){if($('rec').hidden)show('rec');const p=$('player');p.src=`/rec/${id}/${list[i]}`;p.play();
   $('now').textContent=`${title}, mulai ${clock(secs(list[i]))}`;p.onended=()=>{if(list[i+1])play(id,list,i+1,title)}}
-async function files(){
-  const day=$('day').value.replaceAll('-',''), shots=await api('photos'), box=document.createDocumentFragment();
+async function files(target=$('lines'),date=$('day').value){
+  const day=date.replaceAll('-',''), shots=await api('photos'), box=document.createDocumentFragment();
   for(const c of cams){
     const list=(await api(`cameras/${c.id}/recordings`)).filter(n=>n.startsWith(day)).sort();
     el('div',`${c.name} (${list.length} klip)`,box);const bar=el('div','',box);bar.className='bar';
@@ -110,9 +129,9 @@ async function files(){
     shots.filter(n=>n.startsWith(day)&&n.endsWith(`_gerak_${c.id}.jpg`)).forEach(n=>el('i','',bar).style.left=secs(n)/864+'%');
   }
   const scale=el('div','',box);scale.className='scale';['00:00','06:00','12:00','18:00','24:00'].forEach(t=>el('span',t,scale));
-  $('lines').replaceChildren(box);
+  target.replaceChildren(box);
 }
-$('day').value=today();$('day').onchange=files;
+$('day').value=today();$('day').onchange=()=>files();
 $('fday').onchange=()=>photos();$('fall').onclick=()=>{$('fday').value='';photos()};
 async function photos(){const day=$('fday').value.replaceAll('-','');const list=(await api('photos')).filter(n=>n.startsWith(day)).slice(0,120);$('photos').replaceChildren();
   if(!list.length)el('p','Belum ada foto.',$('photos'));
@@ -139,15 +158,15 @@ $('saveset').onclick=saveSet;$('arm').onclick=()=>{set.armed=!set.armed;saveSet(
 // Wall dan slideshow
 const figs=()=>[...document.querySelectorAll('#grid figure')];
 let timer;
-function stopSlide(){clearInterval(timer);timer=0;figs().forEach(f=>f.style.display='');$('grid').style.setProperty('--cols',$('cols').value);$('slide').textContent='Slideshow'}
+function stopSlide(){clearInterval(timer);timer=0;figs().forEach(f=>f.style.display='');setCols();$('slide').textContent='Slideshow'}
 $('slide').onclick=()=>{if(timer)return stopSlide();let i=0;const step=()=>{const all=figs();all.forEach((f,n)=>f.style.display=n===i%all.length?'':'none');i++};
   $('grid').style.setProperty('--cols',1);step();timer=setInterval(step,8000);$('slide').textContent='Hentikan slideshow'};
 $('wall').onclick=()=>{if(document.fullscreenElement)return document.exitFullscreen();document.body.classList.add('wall');document.documentElement.requestFullscreen()};
 document.onfullscreenchange=()=>{if(!document.fullscreenElement)document.body.classList.remove('wall')};
 // Cuplikan di timeline
-$('lines').onmouseover=e=>{const src=e.target.dataset.src;if(!src)return;const p=$('peek'),r=e.target.getBoundingClientRect();
+$('strip').onmouseover=$('lines').onmouseover=e=>{const src=e.target.dataset.src;if(!src)return;const p=$('peek'),r=e.target.getBoundingClientRect();
   p.src=src+'#t=2';p.style.left=Math.min(r.left,innerWidth-250)+'px';p.style.top=Math.max(0,r.top-145)+'px';p.hidden=false};
-$('lines').onmouseout=()=>$('peek').hidden=true;
+$('strip').onmouseout=$('lines').onmouseout=()=>$('peek').hidden=true;
 // Denah (disimpan di browser ini)
 const pins=()=>JSON.parse(localStorage.pins||'{}');
 function drawPlan(){$('planimg').src=localStorage.plan||'';$('pinsel').replaceChildren();$('plan').querySelectorAll('span').forEach(x=>x.remove());
@@ -159,6 +178,17 @@ $('planfile').onchange=async e=>{const file=e.target.files[0];if(!file)return;co
   try{localStorage.plan=cv.toDataURL('image/jpeg',.8);drawPlan()}catch{say('Gambar terlalu besar')}};
 $('planimg').onclick=e=>{const r=e.target.getBoundingClientRect(),all=pins();
   all[$('pinsel').value]=[(e.clientX-r.left)/r.width*100,(e.clientY-r.top)/r.height*100];localStorage.pins=JSON.stringify(all);const keep=$('pinsel').value;drawPlan();$('pinsel').value=keep};
+// Panel kejadian: klik untuk loncat ke rekaman
+async function jump(n,c){const day=n.slice(0,8),list=(await api(`cameras/${c.id}/recordings`)).filter(f=>f.startsWith(day)).sort();
+  const i=list.findLastIndex(f=>secs(f)<=secs(n));if(i<0)return say('Rekaman untuk kejadian ini tidak ada');
+  $('day').value=`${day.slice(0,4)}-${day.slice(4,6)}-${day.slice(6)}`;const skip=Math.max(0,secs(n)-secs(list[i])-5);
+  play(c.id,list,i,c.name);$('player').addEventListener('loadedmetadata',()=>$('player').currentTime=skip,{once:true})}
+function events(list){$('events').replaceChildren();list.slice(0,15).forEach(n=>{const c=cams.find(c=>n.includes(c.id));if(!c)return;
+  const b=el('button','',$('events')),i=el('img','',b);i.src='/photo/'+n;i.loading='lazy';i.alt='';el('span',`${clock(secs(n))} ${c.name}`,b);b.onclick=()=>jump(n,c)})}
+$('zoom').onchange=zoom;$('mini').onclick=()=>document.body.classList.toggle('mini');setInterval(strip,60000);
+// status online: video masih bergerak
+setInterval(()=>figs().forEach(f=>{const v=f.querySelector('video'),nm=f.querySelector('.dot');if(!v||!nm)return;
+  nm.classList.toggle('on',v.currentTime!==v.last);v.last=v.currentTime}),10000);
 // Notifikasi gerakan
 let seen;
 $('notif').onclick=async()=>say(window.Notification&&await Notification.requestPermission()==='granted'?'Notifikasi aktif':'Notifikasi browser tidak diizinkan');
@@ -167,7 +197,7 @@ async function watch(){const list=(await api('photos')).filter(n=>n.includes('_g
     const card=el('figure','',$('toasts'));el('img','',card).src='/photo/'+n;el('figcaption','Gerakan di '+name,card);setTimeout(()=>card.remove(),8000);
     if(window.Notification&&Notification.permission==='granted')new Notification('Gerakan di '+name,{icon:'/photo/'+n});
     const pin=document.querySelector(`[data-pin="${id}"]`);if(pin){pin.classList.add('alarm');setTimeout(()=>pin.classList.remove('alarm'),10000)}});
-  seen=new Set(list)}
+  events(list);seen=new Set(list)}
 watch();setInterval(watch,5000);
 show('live');load();loadSet();
 </script></html>
