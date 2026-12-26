@@ -99,8 +99,10 @@ async function load(){
     el('div','Masker: centang kotak yang diabaikan (hanya untuk deteksi)',d);
     const boxes=[];for(let y=0;y<3;y++){const line=el('div','',d);for(let x=0;x<3;x++){const b=el('input','',line);b.type='checkbox';b.checked=!!(c.det.mask&(1<<(y*3+x)));boxes.push(b)}}
     const hide=el('input','',el('label','Sembunyikan tombol PTZ (browser ini) ',d));hide.type='checkbox';hide.checked=noptz().includes(c.id);
+    const fol=el('input','',el('label',' Ikuti gerakan (PTZ) ',d));fol.type='checkbox';fol.checked=c.det.follow;
+    el('button','Simpan posisi awal',d).onclick=()=>api(`cameras/${c.id}/home`,'POST').then(()=>say('Posisi awal disimpan'));
     el('button','Simpan kamera',d).onclick=async()=>{localStorage.noptz=JSON.stringify(noptz().filter(i=>i!==c.id).concat(hide.checked?[c.id]:[]));const mask=boxes.reduce((m,b,i)=>b.checked?m|(1<<i):m,0);
-      await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask}});await load();say('Tersimpan')};
+      await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask,follow:fol.checked}});await load();say('Tersimpan')};
     const del=el('button','Hapus',row);del.onclick=async()=>{if(del.textContent==='Hapus'){del.textContent='Klik lagi untuk hapus';return}
       await api('cameras/'+c.id,'DELETE');load()};
   });
