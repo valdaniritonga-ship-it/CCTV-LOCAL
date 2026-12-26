@@ -136,3 +136,11 @@ pub async fn sweep(net: &str) -> R<Vec<String>> {
     found.sort();
     Ok(found)
 }
+
+/// Simpan (set) atau kembali ke posisi awal PTZ.
+pub async fn home(i: &Info, user: &str, pass: &str, set: bool) -> R<()> {
+    let url = i.ptz.as_ref().ok_or("Kamera ini tidak mendukung PTZ")?;
+    let op = if set { "SetHomePosition" } else { "GotoHomePosition" };
+    let body = format!("<ptz:{op}><ptz:ProfileToken>{}</ptz:ProfileToken></ptz:{op}>", esc(&i.profile));
+    call(url, user, pass, &body).await.map(|_| ())
+}

@@ -14,8 +14,8 @@ struct Camera { id: String, name: String, user: String, pass: String, info: onvi
 
 /// mask: 9 bit untuk kotak 3x3 yang diabaikan.
 #[derive(Clone, Serialize, Deserialize)]
-struct Det { on: bool, sens: u8, mask: u16 }
-impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0 } } }
+struct Det { on: bool, sens: u8, mask: u16, #[serde(default)] follow: bool }
+impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0, follow: false } } }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -201,6 +201,86 @@ async fn update(State(app): S, Path(id): Path<String>, Json(e): Json<Edit>) -> A
     Ok(Json(json!({"ok": true})))
 }
 
+/// Ikuti gerakan: baca substream, geser PTZ ke arah pusat gerakan.
+async fn follow(cam: Camera) {
+    const W: usize = 64;
+    const H: usize = 36;
+    let url = cam.info.rtsp.replace("/Channels/101", "/Channels/102");
+    loop {
+        let child = Command::new("ffmpeg")
+            .args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "10000000", "-fflags", "nobuffer", "-i", &url])
+            .args(["-an", "-vf", "fps=4,scale=64:36,format=gray", "-f", "rawvideo", "-"])
+            .stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true).spawn();
+        if let Ok(mut child) = child {
+            if let Some(mut out) = child.stdout.take() {
+                let mut frame = vec![0u8; W * H];
+                let mut prev: Option<Vec<u8>> = None;
+                let (mut hits, mut moved) = (0, false);
+                let mut quiet = std::time::Instant::now();
+                let mut wait = std::time::Instant::now();
+                while tokio::io::AsyncReadExt::read_exact(&mut out, &mut frame).await.is_ok() {
+                    // abaikan frame saat kamera baru saja bergerak
+                    if std::time::Instant::now() < wait { prev = None; continue; }
+                    let Some(old) = prev.replace(frame.clone()) else { continue };
+                    let (mut n, mut sx, mut sy) = (0usize, 0usize, 0usize);
+                    for (i, (a, b)) in old.iter().zip(&frame).enumerate() {
+                        if a.abs_diff(*b) > 25 { n += 1; sx += i % W; sy += i / W; }
+                    }
+                    // terlalu kecil = noise, terlalu besar = perubahan cahaya
+                    if n < W * H / 100 || n > W * H / 3 {
+                        hits = 0;
+                        if moved && quiet.elapsed().as_secs() > 30 {
+                            if let Err(e) = onvif::home(&cam.info, &cam.user, &cam.pass, false).await { eprintln!("[{}] posisi awal: {e}", cam.name); }
+                            moved = false;
+                            wait = std::time::Instant::now() + Duration::from_secs(5);
+                        }
+                        continue;
+                    }
+                    quiet = std::time::Instant::now();
+                    hits += 1;
+                    let dx = (sx as f32 / n as f32) / (W as f32 / 2.0) - 1.0;
+                    let dy = (sy as f32 / n as f32) / (H as f32 / 2.0) - 1.0;
+                    let x = if dx.abs() > 0.3 { 0.3 * dx.signum() } else { 0.0 };
+                    let y = if dy.abs() > 0.4 { -0.3 * dy.signum() } else { 0.0 };
+                    if hits < 2 || (x == 0.0 && y == 0.0) { continue; }
+                    if let Err(e) = onvif::ptz(&cam.info, &cam.user, &cam.pass, x, y, 0.0).await { eprintln!("[{}] PTZ: {e}", cam.name); }
+                    sleep(Duration::from_millis(400)).await;
+                    let _ = onvif::ptz(&cam.info, &cam.user, &cam.pass, 0.0, 0.0, 0.0).await;
+                    moved = true;
+                    hits = 0;
+                    // cukup lama untuk membuang frame antrean selama kamera bergerak
+                    wait = std::time::Instant::now() + Duration::from_secs(2);
+                }
+            }
+        }
+        sleep(Duration::from_secs(5)).await;
+    }
+}
+
+/// Nyalakan atau matikan tugas "ikuti" sesuai setelan kamera.
+async fn follow_manager(app: Arc<App>) {
+    let mut jobs: HashMap<String, JoinHandle<()>> = HashMap::new();
+    loop {
+        let want: Vec<Camera> = app.cams.lock().await.iter()
+            .filter(|c| c.det.follow && c.info.ptz.is_some()).cloned().collect();
+        jobs.retain(|id, job| {
+            let keep = want.iter().any(|c| &c.id == id);
+            if !keep { job.abort(); }
+            keep
+        });
+        for c in want {
+            jobs.entry(c.id.clone()).or_insert_with(|| tokio::spawn(follow(c)));
+        }
+        sleep(Duration::from_secs(3)).await;
+    }
+}
+
+async fn set_home(State(app): S, Path(id): Path<String>) -> Api {
+    let c = cam(&app, &id).await?;
+    onvif::home(&c.info, &c.user, &c.pass, true).await.map_err(bad)?;
+    Ok(Json(json!({"ok": true})))
+}
+
 async fn housekeeping(app: Arc<App>, days: u64) {
     let mut tick = 0u64;
     loop {
@@ -342,6 +422,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(housekeeping(app.clone(), env("RETENTION_DAYS", "7").parse()?));
 
     tokio::spawn(motion(app.clone()));
+    tokio::spawn(follow_manager(app.clone()));
 
     let router = Router::new()
         .route("/api/scan", get(scan))
@@ -353,6 +434,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/cameras/:id/recordings", get(recordings))
         .route("/api/cameras/:id/snapshot", post(snapshot))
         .route("/api/photos", get(photos))
+        .route("/api/cameras/:id/home", post(set_home))
         .nest_service("/photo", ServeDir::new(data.join("photos")))
         .nest_service("/live", ServeDir::new(data.join("live")))
         .nest_service("/rec", ServeDir::new(data.join("rec")))
