@@ -480,7 +480,7 @@ async fn recordings(State(app): S, Path(id): Path<String>) -> Api {
 async fn auth(State(expect): State<Arc<String>>, req: Request, next: Next) -> Response {
     let ok = req.headers().get(header::AUTHORIZATION).is_some_and(|v| v.as_bytes() == expect.as_bytes());
     if ok { return next.run(req).await; }
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"Penjaga\"")]).into_response()
+    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"RustCCTVWatch\"")]).into_response()
 }
 
 #[tokio::main]
@@ -527,7 +527,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_state(app);
     let port = env("PORT", "8095");
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
-    println!("Penjaga NVR di port {port}");
+    println!("RustCCTVWatch di port {port}");
     axum::serve(listener, router).await?;
     Ok(())
 }

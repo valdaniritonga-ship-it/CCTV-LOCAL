@@ -1,5 +1,5 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Penjaga NVR</title>
+<title>RustCCTVWatch NVR</title>
 <style>
 :root{color-scheme:dark;--bg:#14161f;--side:#1d2030;--line:#343950;--ink:#eceef6;--hi:#f2b84b}
 *{box-sizing:border-box}body{margin:0;display:flex;min-height:100vh;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",sans-serif}
@@ -42,11 +42,22 @@ body.mini nav{width:60px}body.mini nav b{display:none}body.mini nav button{font-
 body.wall aside,body.wall .tlhead,body.wall #strip{display:none}body.wall #stage{display:block}body.wall #grid video{max-height:calc(100vh - 90px)}
 @media(max-width:700px){#stage{display:block}body{padding-bottom:64px}nav,body.mini nav{position:fixed;top:auto;bottom:0;left:0;right:0;width:auto;height:auto;display:flex;overflow-x:auto;padding:4px;z-index:4}
 nav b,#mini{display:none}nav button{font-size:0;width:auto;flex:1;justify-content:center}#arm{font-size:11px;margin:0}}
+nav b{font-size:19px}.panel{background:var(--side);border:1px solid var(--line);border-radius:12px;padding:8px}
+#recgrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:8px}#player{max-width:none;max-height:58vh;border-radius:12px;margin-bottom:8px}#now{flex:1}
+.btn{color:#14161f;background:var(--hi);border-radius:6px;padding:6px 12px;text-decoration:none;font-weight:600}.btn[hidden]{display:none}
+.clip{display:flex;gap:4px;margin-top:4px}.clip button{flex:1;margin:0!important}.clip a{padding:4px 9px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none}
+.clip.sel button{border-color:var(--hi);color:var(--hi)}
+@media(max-width:700px){#recgrid{display:block}}
 </style>
-<nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>Penjaga</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
+<nav><button id="mini" title="Ciutkan menu" aria-label="Ciutkan menu">☰</button><b>RustCCTVWatch</b><button data-v="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 10l6-3v10l-6-3"/></svg>Video langsung</button><button data-v="rec"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 8v8M13 6v12M18 9v6"/></svg>Rekaman dan timeline</button><button data-v="foto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 17l6-6 5 5 3-3 4 4"/></svg>Foto dan gerakan</button><button data-v="kam"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Kamera</button><button data-v="denah"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM11 4v9H3M15 20v-7h6"/></svg>Denah</button><button data-v="set"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 17h16M9 4v6M15 14v6"/></svg>Pengaturan</button><button id="arm"></button></nav>
 <main><p id="msg" role="status"></p>
 <section id="live"><div id="stats"></div><div class="row"><button id="wall">Mode Wall</button><button id="slide">Slideshow</button><button id="notif">Aktifkan notifikasi browser</button></div><div class="row">Tata letak <select id="cols"><option value="0" selected>Otomatis</option><option value="1">1 kolom</option><option value="2">2 kolom</option><option value="3">3 kolom</option></select></div><div id="stage"><div class="left"><div id="grid"></div><div class="row tlhead">Timeline hari ini <select id="zoom" aria-label="Zoom timeline"><option value="1">24 jam</option><option value="4">6 jam</option><option value="12">2 jam</option></select></div><div id="strip"></div></div><aside><b>Kejadian terbaru</b><div id="events"></div></aside></div></section>
-<section id="rec" hidden><div class="row">Tanggal <input id="day" type="date"></div><div id="lines"></div><p id="now">Klik blok di timeline untuk memutar.</p><video id="player" controls></video></section>
+<section id="rec" hidden>
+<div class="row panel"><select id="camf" aria-label="Kamera"></select><button id="prevd" aria-label="Hari sebelumnya">‹</button><input id="day" type="date" aria-label="Tanggal"><button id="nextd" aria-label="Hari berikutnya">›</button><button id="nowd">Hari ini</button></div>
+<div id="recgrid"><div><video id="player" controls></video>
+<div class="row panel"><button id="pclip">⏮ Sebelumnya</button><button id="nclip">Berikutnya ⏭</button><select id="speed" aria-label="Kecepatan"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select><span id="now">Pilih klip dari daftar atau timeline.</span><a id="dl" class="btn" hidden>⬇ Unduh klip</a></div>
+<div class="panel" id="lines"></div></div>
+<aside><b id="count">Daftar klip</b><div id="cliplist"></div></aside></div></section>
 <section id="foto" hidden><div class="row">Tanggal <input id="fday" type="date"> <button id="fall">Semua tanggal</button></div><div id="photos"></div></section>
 <section id="kam" hidden><div class="row">Subnet <input id="net" placeholder="192.168.1" size="14"><button id="scan">Cari kamera otomatis</button><select id="found"></select></div>
 <div class="row"><input id="name" placeholder="Nama kamera"><input id="address" size="40" placeholder="http://IP/onvif/device_service"><input id="user" placeholder="User ONVIF"><input id="pass" type="password" placeholder="Password"><button id="add">Tambah kamera</button></div>
@@ -73,7 +84,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.
 $('cols').onchange=()=>setCols();
 async function load(){
   cams=await api('cameras');players.forEach(h=>h.destroy());players=[];
-  ['grid','list'].forEach(i=>$(i).replaceChildren());
+  ['grid','list','camf'].forEach(i=>$(i).replaceChildren());el('option','Semua kamera',$('camf')).value='';
+  cams.forEach(c=>el('option',c.name,$('camf')).value=c.id);
   if(!cams.length)el('p','Belum ada kamera. Tambahkan di menu Kamera.',$('grid'));
   cams.forEach(c=>{
 
@@ -119,13 +131,19 @@ function zoom(){const z=+$('zoom').value;$('strip').querySelectorAll('.bar,.scal
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const secs=n=>+n.slice(9,11)*3600+ +n.slice(11,13)*60+ +n.slice(13,15);
 const clock=t=>[t/3600,t/60%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
-function play(id,list,i,title){if($('rec').hidden)show('rec');const p=$('player');p.src=`/rec/${id}/${list[i]}`;p.play();
+let cur={};
+const mark=()=>$('cliplist').querySelectorAll('.clip').forEach(r=>r.classList.toggle('sel',r.dataset.url===cur.url));
+function play(id,list,i,title){if($('rec').hidden)show('rec');const p=$('player');cur={id,list,i,title,url:`/rec/${id}/${list[i]}`};
+  p.src=cur.url;p.playbackRate=p.defaultPlaybackRate=+$('speed').value||1;p.play();
+  $('dl').href=cur.url;$('dl').download=`${title}_${list[i]}`;$('dl').hidden=false;mark();
   $('now').textContent=`${title}, mulai ${clock(secs(list[i]))}`;p.onended=()=>{if(list[i+1])play(id,list,i+1,title)}}
 async function files(target=$('lines'),date=$('day').value){
-  const day=date.replaceAll('-',''), shots=await api('photos'), box=document.createDocumentFragment();
+  const day=date.replaceAll('-',''), shots=await api('photos'), box=document.createDocumentFragment(), main=target===$('lines'), rows=[];
   for(const c of cams){
+    if(main&&$('camf').value&&$('camf').value!==c.id)continue;
     const list=(await api(`cameras/${c.id}/recordings`)).filter(n=>n.startsWith(day)).sort();
     el('div',`${c.name} (${list.length} klip)`,box);const bar=el('div','',box);bar.className='bar';
+    if(main)list.forEach((n,i)=>rows.push({c,list,i,hit:shots.filter(x=>x.endsWith(`_gerak_${c.id}.jpg`)&&x.startsWith(day)&&secs(x)>=secs(n)&&secs(x)<(list[i+1]?secs(list[i+1]):secs(n)+600)).length}));
     list.forEach((n,i)=>{const t=secs(n), end=Math.min(t+600,list[i+1]?secs(list[i+1]):86400);
       const b=el('button','',bar);b.style.left=t/864+'%';b.style.width=(end-t)/864+'%';b.title=clock(t);b.dataset.src=`/rec/${c.id}/${n}`;b.setAttribute('aria-label',`${c.name} ${clock(t)}`);
       b.onclick=()=>play(c.id,list,i,c.name)});
@@ -133,8 +151,19 @@ async function files(target=$('lines'),date=$('day').value){
   }
   const scale=el('div','',box);scale.className='scale';['00:00','06:00','12:00','18:00','24:00'].forEach(t=>el('span',t,scale));
   target.replaceChildren(box);
+  if(!main)return;
+  $('cliplist').replaceChildren();$('count').textContent=`Daftar klip (${rows.length})`;
+  rows.sort((a,b)=>secs(b.list[b.i])-secs(a.list[a.i])).forEach(({c,list,i,hit})=>{const n=list[i],r=el('div','',$('cliplist'));r.className='clip';r.dataset.url=`/rec/${c.id}/${n}`;
+    el('button',`${clock(secs(n))} · ${c.name}${hit?` · ${hit} gerakan`:''}`,r).onclick=()=>play(c.id,list,i,c.name);
+    const a=el('a','⬇',r);a.href=r.dataset.url;a.download=`${c.name}_${n}`;a.title='Unduh';a.setAttribute('aria-label','Unduh klip')});
+  if(!rows.length)el('p','Tidak ada rekaman pada tanggal ini.',$('cliplist'));
+  mark();
 }
-$('day').value=today();$('day').onchange=()=>files();
+$('day').value=today();$('day').onchange=()=>files();$('camf').onchange=()=>files();
+const shift=n=>{const d=new Date($('day').value+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);$('day').value=d.toISOString().slice(0,10);files()};
+$('prevd').onclick=()=>shift(-1);$('nextd').onclick=()=>shift(1);$('nowd').onclick=()=>{$('day').value=today();files()};
+const step=n=>{if(cur.list&&cur.list[cur.i+n])play(cur.id,cur.list,cur.i+n,cur.title)};
+$('pclip').onclick=()=>step(-1);$('nclip').onclick=()=>step(1);$('speed').onchange=e=>$('player').playbackRate=$('player').defaultPlaybackRate=+e.target.value;
 $('fday').onchange=()=>photos();$('fall').onclick=()=>{$('fday').value='';photos()};
 async function photos(){const day=$('fday').value.replaceAll('-','');const list=(await api('photos')).filter(n=>n.startsWith(day)).slice(0,120);$('photos').replaceChildren();
   if(!list.length)el('p','Belum ada foto.',$('photos'));
