@@ -1,5 +1,5 @@
-# Object file
-*.o
-
-# Ada Library Information
-*.ali
+media/
+config/
+*.mp4
+*.mkv
+__pycache__/
