@@ -224,10 +224,10 @@ async fn follow(cam: Camera) {
                     let Some(old) = prev.replace(frame.clone()) else { continue };
                     let (mut n, mut sx, mut sy) = (0usize, 0usize, 0usize);
                     for (i, (a, b)) in old.iter().zip(&frame).enumerate() {
-                        if a.abs_diff(*b) > 25 { n += 1; sx += i % W; sy += i / W; }
+                        if a.abs_diff(*b) > 18 { n += 1; sx += i % W; sy += i / W; }
                     }
                     // terlalu kecil = noise, terlalu besar = perubahan cahaya
-                    if n < W * H / 100 || n > W * H / 3 {
+                    if n < W * H * (11 - cam.det.sens.clamp(1, 10) as usize) / 1500 + 4 || n > W * H / 2 {
                         hits = 0;
                         if moved && quiet.elapsed().as_secs() > 30 {
                             if let Err(e) = onvif::home(&cam.info, &cam.user, &cam.pass, false).await { eprintln!("[{}] posisi awal: {e}", cam.name); }
@@ -240,16 +240,16 @@ async fn follow(cam: Camera) {
                     hits += 1;
                     let dx = (sx as f32 / n as f32) / (W as f32 / 2.0) - 1.0;
                     let dy = (sy as f32 / n as f32) / (H as f32 / 2.0) - 1.0;
-                    let x = if dx.abs() > 0.3 { 0.3 * dx.signum() } else { 0.0 };
-                    let y = if dy.abs() > 0.4 { -0.3 * dy.signum() } else { 0.0 };
-                    if hits < 2 || (x == 0.0 && y == 0.0) { continue; }
+                    let x = if dx.abs() > 0.15 { 0.4 * dx.signum() } else { 0.0 };
+                    let y = if dy.abs() > 0.25 { -0.35 * dy.signum() } else { 0.0 };
+                    if hits < 1 || (x == 0.0 && y == 0.0) { continue; }
                     if let Err(e) = onvif::ptz(&cam.info, &cam.user, &cam.pass, x, y, 0.0).await { eprintln!("[{}] PTZ: {e}", cam.name); }
-                    sleep(Duration::from_millis(400)).await;
+                    sleep(Duration::from_millis(500)).await;
                     let _ = onvif::ptz(&cam.info, &cam.user, &cam.pass, 0.0, 0.0, 0.0).await;
                     moved = true;
                     hits = 0;
                     // cukup lama untuk membuang frame antrean selama kamera bergerak
-                    wait = std::time::Instant::now() + Duration::from_secs(2);
+                    wait = std::time::Instant::now() + Duration::from_millis(1500);
                 }
             }
         }
@@ -264,12 +264,12 @@ async fn follow_manager(app: Arc<App>) {
         let want: Vec<Camera> = app.cams.lock().await.iter()
             .filter(|c| c.det.follow && c.info.ptz.is_some()).cloned().collect();
         jobs.retain(|id, job| {
-            let keep = want.iter().any(|c| &c.id == id);
+            let keep = want.iter().any(|c| &format!("{}:{}", c.id, c.det.sens) == id);
             if !keep { job.abort(); }
             keep
         });
         for c in want {
-            jobs.entry(c.id.clone()).or_insert_with(|| tokio::spawn(follow(c)));
+            jobs.entry(format!("{}:{}", c.id, c.det.sens)).or_insert_with(|| tokio::spawn(follow(c)));
         }
         sleep(Duration::from_secs(3)).await;
     }
