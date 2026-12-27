@@ -152,8 +152,9 @@ async function load(){
     const fol=el('input','',el('label',' Ikuti gerakan (PTZ) ',d));fol.type='checkbox';fol.checked=c.det.follow;
     const face=el('input','',el('label',' Ikuti berdasarkan muka ',d));face.type='checkbox';face.checked=c.det.face;
     el('button','Simpan posisi awal',d).onclick=()=>api(`cameras/${c.id}/home`,'POST').then(()=>say('Posisi awal disimpan'));
+    const ai=el('input','',el('label',' Deteksi AI (hanya orang, kendaraan, hewan) ',d));ai.type='checkbox';ai.checked=c.det.ai;
     el('button','Simpan kamera',d).onclick=async()=>{localStorage.noptz=JSON.stringify(noptz().filter(i=>i!==c.id).concat(hide.checked?[c.id]:[]));const mask=boxes.reduce((m,b,i)=>b.checked?m|(1<<i):m,0);
-      await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask,follow:fol.checked,face:face.checked}});await load();say('Tersimpan')};
+      await api('cameras/'+c.id,'PUT',{name:name.value,det:{on:on.checked,sens:+sens.value,mask,follow:fol.checked,face:face.checked,ai:ai.checked}});await load();say('Tersimpan')};
     const del=el('button','Hapus',row);del.onclick=async()=>{if(del.textContent==='Hapus'){del.textContent='Klik lagi untuk hapus';return}
       await api('cameras/'+c.id,'DELETE');load()};
   });

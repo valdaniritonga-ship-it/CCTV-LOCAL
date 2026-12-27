@@ -19,6 +19,7 @@ uuid = { version = "1", features = ["v4"] }
 urlencoding = "2"
 rustface = "0.1.7"
 bcrypt = "0.15"
+tract-onnx = "0.21"
 
 [profile.release]
 strip = true

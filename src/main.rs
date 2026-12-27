@@ -14,8 +14,8 @@ struct Camera { id: String, name: String, user: String, pass: String, info: onvi
 
 /// mask: 9 bit untuk kotak 3x3 yang diabaikan.
 #[derive(Clone, Serialize, Deserialize)]
-struct Det { on: bool, sens: u8, mask: u16, #[serde(default)] follow: bool, #[serde(default)] face: bool }
-impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0, follow: false, face: false } } }
+struct Det { on: bool, sens: u8, mask: u16, #[serde(default)] follow: bool, #[serde(default)] face: bool, #[serde(default)] ai: bool }
+impl Default for Det { fn default() -> Self { Det { on: true, sens: 5, mask: 0, follow: false, face: false, ai: false } } }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,6 +74,103 @@ async fn is_night(playlist: PathBuf) -> Option<bool> {
     let sum: u32 = px.chunks_exact(3)
         .map(|p| (p.iter().max().unwrap() - p.iter().min().unwrap()) as u32).sum();
     Some(sum / (px.len() as u32 / 3) < 8)
+}
+
+/// (label, skor, x, y, lebar, tinggi) pada gambar 416x416
+type Found = (&'static str, f32, f32, f32, f32, f32);
+type AiJob = (Vec<u8>, tokio::sync::oneshot::Sender<Vec<Found>>);
+
+fn iou(a: &Found, b: &Found) -> f32 {
+    let w = ((a.2 + a.4).min(b.2 + b.4) - a.2.max(b.2)).max(0.0);
+    let h = ((a.3 + a.5).min(b.3 + b.5) - a.3.max(b.3)).max(0.0);
+    w * h / (a.4 * a.5 + b.4 * b.5 - w * h).max(1.0)
+}
+
+/// Ubah keluaran YOLOX menjadi daftar kotak tanpa tumpang tindih.
+fn decode(out: &[f32]) -> Vec<Found> {
+    let mut all: Vec<Found> = vec![];
+    let mut rows = out.chunks_exact(85);
+    for stride in [8usize, 16, 32] {
+        let n = 416 / stride;
+        for i in 0..n * n {
+            let Some(r) = rows.next() else { return vec![] };
+            let groups: [(&'static str, &[usize]); 3] = [("Orang", &[0]), ("Kendaraan", &[1, 2, 3, 5, 7]), ("Hewan", &[15, 16])];
+            for (label, ids) in groups {
+                let score = ids.iter().map(|&c| r[4] * r[5 + c]).fold(0.0f32, f32::max);
+                if score <= 0.4 { continue; }
+                let s = stride as f32;
+                let (cx, cy) = ((r[0] + (i % n) as f32) * s, (r[1] + (i / n) as f32) * s);
+                let (w, h) = (r[2].exp() * s, r[3].exp() * s);
+                all.push((label, score, (cx - w / 2.0).max(0.0), (cy - h / 2.0).max(0.0), w, h));
+            }
+        }
+    }
+    all.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let mut keep: Vec<Found> = vec![];
+    for d in all {
+        if !keep.iter().any(|k| k.0 == d.0 && iou(k, &d) > 0.45) { keep.push(d); }
+    }
+    keep.truncate(10);
+    keep
+}
+
+/// YOLOX-nano di satu thread, hanya dipanggil saat ada gerakan.
+fn ai_worker() -> &'static std::sync::mpsc::Sender<AiJob> {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<AiJob>> = std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<AiJob>();
+        std::thread::spawn(move || {
+            use tract_onnx::prelude::*;
+            let load = || -> TractResult<_> {
+                tract_onnx::onnx().model_for_path("/app/yolox.onnx")?
+                    .with_input_fact(0, f32::fact([1, 3, 416, 416]).into())?
+                    .into_optimized()?.into_runnable()
+            };
+            let model = match load() {
+                Ok(m) => m,
+                Err(e) => return eprintln!("Model AI gagal dimuat: {e}"),
+            };
+            for (bgr, reply) in rx {
+                let input: Tensor = tract_ndarray::Array4::from_shape_fn((1, 3, 416, 416),
+                    |(_, c, y, x)| bgr[(y * 416 + x) * 3 + c] as f32).into();
+                let found = model.run(tvec!(input.into())).ok().and_then(|out| {
+                    let flat: Vec<f32> = out[0].to_array_view::<f32>().ok()?.iter().copied().collect();
+                    Some(decode(&flat))
+                });
+                let _ = reply.send(found.unwrap_or_default());
+            }
+        });
+        tx
+    })
+}
+
+async fn ffmpeg(args: &[&str]) -> Option<Vec<u8>> {
+    let job = Command::new("ffmpeg").args(["-loglevel", "error", "-y"]).args(args).kill_on_drop(true).output();
+    let out = tokio::time::timeout(Duration::from_secs(15), job).await.ok()?.ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// Ambil satu frame, deteksi, lalu simpan foto berkotak. None jika tidak ada objek.
+async fn detect_photo(data: &std::path::Path, id: &str) -> Option<(&'static str, PathBuf)> {
+    let playlist = data.join("live").join(id).join("index.m3u8");
+    let tmp = format!("/tmp/ai-{id}.jpg");
+    ffmpeg(&["-i", playlist.to_str()?, "-frames:v", "1", &tmp]).await?;
+    let frame = ffmpeg(&["-i", &tmp, "-vf", "scale=416:416:force_original_aspect_ratio=decrease,pad=416:416:0:0:color=0x727272",
+        "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]).await?;
+    if frame.len() != 416 * 416 * 3 { return None; }
+    let (reply, result) = tokio::sync::oneshot::channel();
+    ai_worker().send((frame, reply)).ok()?;
+    let found = result.await.ok()?;
+    let label = ["Orang", "Kendaraan", "Hewan"].into_iter().find(|l| found.iter().any(|f| f.0 == *l))?;
+    let filter = found.iter().map(|&(name, score, x, y, w, h)| {
+        let color = match name { "Orang" => "0x2dd4bf", "Kendaraan" => "0xff5dd0", _ => "0xfbbf24" };
+        // koordinat 416 dikembalikan ke ukuran asli
+        format!("drawbox=x='{x:.0}*max(iw,ih)/416':y='{y:.0}*max(iw,ih)/416':w='{w:.0}*max(iw,ih)/416':h='{h:.0}*max(iw,ih)/416':color={color}:t=3,\
+drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=none:text='{name} {:.0}%':x='{x:.0}*max(w,h)/416':y='max({y:.0}*max(w,h)/416-th-6,0)':fontsize=22:fontcolor=black:box=1:boxcolor={color}:boxborderw=4", score * 100.0)
+    }).collect::<Vec<_>>().join(",");
+    let path = data.join("photos").join(format!("{}_gerak_{id}.jpg", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    ffmpeg(&["-i", &tmp, "-vf", &filter, path.to_str()?]).await?;
+    Some((label, path))
 }
 
 /// Video live dianggap basi jika playlist tidak diperbarui 30 detik.
@@ -135,10 +232,16 @@ async fn motion(app: Arc<App>) {
                 changed > seen * (11 - c.det.sens.clamp(1, 10) as usize) / 250
             });
             if !moved { continue; }
-            if let Some(path) = snap(&app.data, &c.id, "gerak").await {
+            let mut label = "Gerakan";
+            let shot = if c.det.ai {
+                detect_photo(&app.data, &c.id).await.map(|(found, path)| { label = found; path })
+            } else {
+                snap(&app.data, &c.id, "gerak").await
+            };
+            if let Some(path) = shot {
                 last.insert(c.id.clone(), std::time::Instant::now());
                 if !set.token.is_empty() {
-                    tokio::spawn(telegram(set.clone(), format!("Gerakan di {}", c.name), path));
+                    tokio::spawn(telegram(set.clone(), format!("{label} di {}", c.name), path));
                 }
             }
         }
