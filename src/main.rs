@@ -53,10 +53,10 @@ async fn record(data: PathBuf, cam: Camera) {
     loop {
         let status = Command::new("ffmpeg")
             .args(["-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", &cam.info.rtsp])
-            .args(["-map", "0:v:0", "-c", "copy", "-f", "segment", "-segment_time", "600", "-reset_timestamps", "1",
+            .args(["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "64k", "-f", "segment", "-segment_time", "600", "-reset_timestamps", "1",
                 "-strftime", "1", "-segment_format", "mp4", "-segment_format_options", "movflags=+frag_keyframe+empty_moov"])
             .arg(rec.join("%Y%m%d-%H%M%S.mp4"))
-            .args(["-map", "0:v:0", "-c", "copy", "-f", "hls", "-hls_time", "2", "-hls_list_size", "5", "-hls_flags", "delete_segments"])
+            .args(["-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "64k", "-f", "hls", "-hls_time", "2", "-hls_list_size", "5", "-hls_flags", "delete_segments"])
             .arg(live.join("index.m3u8"))
             .stdin(Stdio::null()).kill_on_drop(true).status().await;
         eprintln!("[{}] ffmpeg berhenti: {status:?}, coba lagi 5 detik", cam.name);
@@ -73,7 +73,7 @@ async fn is_night(playlist: PathBuf) -> Option<bool> {
     if px.is_empty() { return None; }
     let sum: u32 = px.chunks_exact(3)
         .map(|p| (p.iter().max().unwrap() - p.iter().min().unwrap()) as u32).sum();
-    Some(sum / (px.len() as u32 / 3) < 8)
+    Some(sum / (px.len() as u32 / 3) < 4)
 }
 
 /// (label, skor, x, y, lebar, tinggi) pada gambar 416x416
@@ -238,6 +238,11 @@ async fn motion(app: Arc<App>) {
             } else {
                 snap(&app.data, &c.id, "gerak").await
             };
+            if shot.is_none() {
+                // AI tidak menemukan apa-apa: jeda 10 detik sebelum memeriksa lagi
+                let now = std::time::Instant::now();
+                last.insert(c.id.clone(), now.checked_sub(Duration::from_secs(50)).unwrap_or(now));
+            }
             if let Some(path) = shot {
                 last.insert(c.id.clone(), std::time::Instant::now());
                 if !set.token.is_empty() {

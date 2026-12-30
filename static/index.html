@@ -62,7 +62,7 @@ nav b{color:var(--hi)}nav button[aria-current=true]{background:#2dd4bf1a;box-sha
 #chart{display:flex;align-items:flex-end;gap:2px;height:70px;margin-top:6px}#chart span{flex:1;background:var(--hi);min-height:2px}
 body.wall #cams{display:none}
 @media(max-width:1000px){#stage{display:block}#cams{display:none}}
-body.viewer [data-v=kam],body.viewer [data-v=set],body.viewer [data-v=users],body.viewer #arm,body.viewer .joy,body.viewer #planfile,body.viewer #pinsel,body.viewer #grid figcaption button:not([title="Layar penuh"]){display:none!important}
+body.viewer [data-v=kam],body.viewer [data-v=set],body.viewer [data-v=users],body.viewer #arm,body.viewer .joy,body.viewer #planfile,body.viewer #pinsel,body.viewer #grid figcaption button:not([title="Layar penuh"]):not([title="Suara"]){display:none!important}
 nav{width:240px;display:flex;flex-direction:column;overflow-y:auto}nav b{padding:4px 8px 0;font-size:18px;letter-spacing:.04em}
 nav b::after{content:"NVR CONSOLE";display:block;font:10px Consolas,monospace;letter-spacing:.25em;opacity:.7;margin-bottom:14px}
 nav button[data-v]{border:1px solid transparent;border-radius:8px}nav button[aria-current=true]{border-color:#2dd4bf40}
@@ -136,6 +136,7 @@ async function load(){
     const bar=el('div','',cap);bar.className='row';
     el('button','Ambil foto',bar).onclick=()=>api(`cameras/${c.id}/snapshot`,'POST').then(()=>say('Foto disimpan'));
     el('button','Layar penuh',bar).onclick=()=>v.requestFullscreen();
+    const snd=el('button','Suara',bar);snd.onclick=()=>{v.muted=!v.muted;snd.textContent=v.muted?'🔇':'🔊';if(!v.muted)v.play()};
     [['IR otomatis','AUTO'],['Siang','ON'],['Malam','OFF']].forEach(([t,mode])=>
       el('button',t,bar).onclick=()=>api(`cameras/${c.id}/ir`,'POST',{mode}).then(()=>say('Mode IR diubah')));
     if(c.ptz&&!noptz().includes(c.id))[['←',-.5,0,0],['→',.5,0,0],['↑',0,.5,0],['↓',0,-.5,0],['Zoom +',0,0,.5],['Zoom −',0,0,-.5]].forEach(([t,x,y,z])=>{
@@ -158,7 +159,7 @@ async function load(){
     const del=el('button','Hapus',row);del.onclick=async()=>{if(del.textContent==='Hapus'){del.textContent='Klik lagi untuk hapus';return}
       await api('cameras/'+c.id,'DELETE');load()};
   });
-  const ic={'Ambil foto':'📷','Layar penuh':'⛶','IR otomatis':'A','Siang':'☀','Malam':'☾','Zoom +':'＋','Zoom −':'－'};
+  const ic={'Suara':'🔇','Ambil foto':'📷','Layar penuh':'⛶','IR otomatis':'A','Siang':'☀','Malam':'☾','Zoom +':'＋','Zoom −':'－'};
   $('grid').querySelectorAll('figcaption button').forEach(b=>{const t=b.textContent;b.title=t;b.setAttribute('aria-label',t);b.textContent=ic[t]||t});
   setCols();deck();strip();
 }
@@ -169,7 +170,7 @@ function select(id){figs().forEach(f=>{const on=f.dataset.cam===id;f.classList.t
 function deck(){$('camside').replaceChildren();const rank=c=>(order().indexOf(c.id)+1)||99;
   figs().forEach((f,i)=>{const c=cams[i];if(!c)return;f.dataset.cam=c.id;f.style.order=rank(c);
     const arrows=[...f.querySelectorAll('figcaption button')].filter(b=>'←→↑↓'.includes(b.title));if(!arrows.length)return;
-    arrows.forEach(b=>b.hidden=true);joystick(c.id,f)});
+  });
   [...cams].sort((a,b)=>rank(a)-rank(b)).forEach(c=>{const b=el('button','',$('camside'));b.className='cam';b.draggable=true;b.dataset.cam=c.id;
     el('canvas','',b);el('span',c.name,b);b.onclick=()=>select(c.id);
     b.ondragstart=e=>e.dataTransfer.setData('text',c.id);b.ondragover=e=>e.preventDefault();
